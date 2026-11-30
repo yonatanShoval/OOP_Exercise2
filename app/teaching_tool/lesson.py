@@ -7,7 +7,7 @@ import secrets
 
 from .database import Database
 
-PERSONAL_COLLECTIONS = ("codes", "checkins")  # deleted from the cloud when the lesson closes
+PERSONAL_COLLECTIONS = ("codes", "checkins", "challenge")  # deleted from the cloud when the lesson closes
 
 
 class Lesson:
@@ -21,7 +21,7 @@ class Lesson:
         now = now or datetime.now()
         lesson_id = f"{now:%Y-%m-%d-%H%M}-{secrets.token_hex(2)}"
         db.set(f"lessons/{lesson_id}", {"date": f"{now:%Y-%m-%d}", "checkin_open": False, "closed": False,
-                                        "comment_mode": "during"})
+                                        "comment_mode": "during", "challenge_open": False, "challenge_boxes": 0})
         return cls(db, lesson_id)
 
     def path(self, collection: str = "") -> str:
@@ -39,5 +39,5 @@ class Lesson:
         """
         deleted = sum(self.db.delete_collection(self.path(c)) for c in PERSONAL_COLLECTIONS)
         record = self.db.get(self.path()) or {}
-        self.db.set(self.path(), {**record, "checkin_open": False, "closed": True})
+        self.db.set(self.path(), {**record, "checkin_open": False, "challenge_open": False, "closed": True})
         return deleted

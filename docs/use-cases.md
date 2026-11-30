@@ -61,7 +61,7 @@ Each use case is a client story, written as "As a ... I want ... so that ...". I
 
 **Story:** As a student, I want to mark myself present with my phone in a few seconds, so that class time is not spent on attendance.
 
-**Preconditions:** a lesson is open (UC-1). The lecturer started check-in, and the rotating code is on the projector.
+**Preconditions:** a lesson is open (UC-1). The lecturer started check-in, and the rotating code is on the projector. This can be at any time in the lesson: often in the middle or at the end, not only at the start.
 
 **Happy path:**
 1. The student scans the code on the projector with the phone camera.
@@ -132,7 +132,7 @@ Each use case is a client story, written as "As a ... I want ... so that ...". I
 
 **Story:** As a lecturer, I want each checked-in student to point to themselves in the class photo, so that I can find who checked in without being in the room.
 
-**Preconditions:** a mismatch alert (UC-4). The lesson is still running, because the photo is shown on the projector.
+**Preconditions:** a mismatch alert (UC-4). The lesson is still running, because the photo is shown on the projector. The challenge can be at any time in the lesson once a head count exists: often in the middle or at the end.
 
 **Happy path:**
 1. The lecturer starts the challenge in the window.
@@ -150,7 +150,7 @@ Each use case is a client story, written as "As a ... I want ... so that ...". I
 2. **"I am not in the photo":** the model missed the student, so there is no box. The student chooses this option, and it becomes a mismatch for the lecturer.
 3. **A student does not answer:** listed for the lecturer.
 4. **A box that no one chose:** a person who did not check in, or a guest. Listed for the lecturer.
-5. **A wrong number by mistake:** it shows up as a box chosen twice, or a box that no one chose, and the lecturer decides.
+5. **A wrong number by mistake:** the student can send again, and the last answer counts. If not fixed, it shows up as a box chosen twice, or a box that no one chose, and the lecturer decides.
 6. **An answer after the challenge is closed:** rejected.
 7. **After the lesson:** no challenge is possible, because the photo is shown only on the projector. This is a deliberate trade-off for privacy: the photo is never sent to the phones or to the cloud.
 

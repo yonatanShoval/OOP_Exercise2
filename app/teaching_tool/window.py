@@ -15,6 +15,7 @@ import qrcode
 from PIL import ImageTk
 
 from .attendance import AttendanceService
+from .challenge import Challenge, numbered_image
 from .checkin import CheckInService, ROTATE_SECONDS
 from .comments import CommentService
 from .polls import PollService, DEFAULT_DURATION_S
@@ -41,6 +42,10 @@ class LecturerWindow:
         self.comments = self.polls = None
         self.late_comments = None  # a closed lesson's comments, in "after" mode, until Close comments
         self.poll_window = None
+        self.best_photo = None  # the photo with the highest count: the one shown in the challenge (FR-5.2)
+        self.challenge = None
+        self.challenge_on = False
+        self.challenge_window = None
         self.checkin_on = False
         self.sheet_written = False
         self.photo_paths = []  # this lesson's photos, deleted from the computer when the lesson closes
@@ -58,6 +63,8 @@ class LecturerWindow:
             ("checkin", "3. Start check-in", self.toggle_checkin),
             ("photos", "4. Add class photos", self.add_photos),
             ("compare", "5. Compare", self.compare),
+            ("challenge", "Start challenge", self.toggle_challenge),
+            ("decide", "Decide…", self.decide),
             ("poll", "Open a poll", self.open_poll),
             ("sheet", "6. Write sheet (.xlsx)", self.write_sheet),
             ("close", "7. Close lesson", self.close_lesson),
@@ -106,8 +113,11 @@ class LecturerWindow:
     def update_buttons(self):
         has_lesson = self.lesson is not None
         self.btn["open"]["state"] = "normal" if self.course and not has_lesson else "disabled"
-        for key in ("checkin", "photos", "compare", "poll", "sheet", "close"):
+        for key in ("checkin", "photos", "compare", "decide", "poll", "sheet", "close"):
             self.btn[key]["state"] = "normal" if has_lesson else "disabled"
+        self.btn["challenge"]["state"] = "normal" if has_lesson and self.best_photo and not self.counting \
+            else "disabled"
+        self.btn["challenge"]["text"] = "Stop challenge" if self.challenge_on else "Start challenge"
         for rb in self.mode_buttons:
             rb["state"] = "normal" if has_lesson else "disabled"
         if self.counting:  # one count at a time; Close lesson waits too, so no photo is deleted mid-count
@@ -138,7 +148,12 @@ class LecturerWindow:
                 elif kind == "photo":
                     self.attendance.add_photo_count(value.count())
                     self.photo_paths.append(value.path)
+                    if self.best_photo is None or value.count() > self.best_photo.count():
+                        self.best_photo = value
                     self.log(f"{Path(value.path).name}: {value.count()} people")
+                elif kind == "challenge":
+                    email, box = value
+                    self.log(f"challenge: {email} → " + ("not in the photo" if box == 0 else f"box {box}"))
                 elif kind == "progress":
                     self.status["text"] = value
                 elif kind == "counting_done":
@@ -279,8 +294,11 @@ class LecturerWindow:
             return
         if self.checkin_on:
             self.toggle_checkin()
+        if self.challenge_on:
+            self.toggle_challenge()
         deleted = self.lesson.close()
-        self.log(f"Lesson closed. Deleted {deleted} records (codes and check-ins) from the cloud.")
+        self.log(f"Lesson closed. Deleted {deleted} records (codes, check-ins and challenge answers) "
+                 f"from the cloud.")
         self.delete_photos()
         if self.poll_window:
             self.poll_window.destroy()
@@ -293,7 +311,57 @@ class LecturerWindow:
         self.lesson = self.checkins = self.attendance = self.comments = self.polls = None
         self.sheet_written = False
         self.photo_paths = []
+        self.best_photo = self.challenge = None
         self.update_buttons()
+
+    def toggle_challenge(self):
+        """Show the numbered photo on the projector, collect answers, and list the cases (UC-5)."""
+        if not self.challenge_on:
+            if self.challenge is None or self.challenge.photo is not self.best_photo:
+                self.challenge = Challenge(self.db, self.lesson, self.best_photo)
+            self.challenge.open(on_answer=lambda email, box: self.events.put(("challenge", (email, box))))
+            self.challenge_on = True
+            self.challenge_window = tk.Toplevel(self.root, bg="black")
+            self.challenge_window.title("Challenge: find your box")
+            self.challenge_window.protocol("WM_DELETE_WINDOW", self.toggle_challenge)
+            tk.Label(self.challenge_window, text="Find yourself. On the lesson page, type your box number.",
+                     font=("Segoe UI", 22, "bold"), fg="white", bg="black").pack(pady=(10, 5))
+            w, h = self.root.winfo_screenwidth() * 0.9, self.root.winfo_screenheight() * 0.75
+            self.challenge_image = ImageTk.PhotoImage(numbered_image(self.best_photo, int(w), int(h)))
+            tk.Label(self.challenge_window, image=self.challenge_image, bg="black").pack(padx=10, pady=(0, 10))
+            self.log(f"Challenge started: {Path(self.best_photo.path).name}, {self.best_photo.count()} boxes, "
+                     f"on the projector only.")
+        else:
+            self.challenge.close()
+            self.challenge_on = False
+            if self.challenge_window:
+                self.challenge_window.destroy()
+                self.challenge_window = None
+            report = self.challenge.report(self.checkins.counts.accepted)
+            self.log("Challenge closed. Results:")
+            for line in report.lines():
+                self.log("  " + line)
+            for m in report.mismatches():
+                self.log(f"MISMATCH ({m.kind}): {m.details}")
+            self.log("The lecturer decides: use Decide… for each student.")
+        self.update_buttons()
+
+    def decide(self):
+        """The lecturer's decision for one student, by email (UC-6). The system never decides by itself."""
+        email = simpledialog.askstring("Decide", "Student email:", parent=self.root)
+        if not email:
+            return
+        student = self.course.find(email.strip().lower())
+        if student is None:
+            messagebox.showerror("Decide", f"{email} is not on the course list.\n"
+                                           "Add the student to the list, and load it again.")
+            return
+        answer = messagebox.askyesnocancel("Decide", f"{student.first_name} {student.last_name}\n{student.email}"
+                                                     f"\n\nPresent? (Yes = present, No = absent)")
+        if answer is None:
+            return
+        self.attendance.decide(student.email, answer)
+        self.log(f"DECISION: {student.email} → {'present' if answer else 'absent'}")
 
     def close_comments(self):
         """Close the late comments of the last lesson, and write all its comments to the sheet."""

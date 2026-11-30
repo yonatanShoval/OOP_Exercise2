@@ -29,6 +29,22 @@ service cloud.firestore {
                           + duration.value(60, 's');
     }
 
+    // A challenge answer: email and box number only, while the lecturer has the challenge open.
+    // Box 0 means "I am not in the photo"; otherwise 1..challenge_boxes. The phone can never read
+    // answers: they hold emails. They are deleted when the lesson closes (FR-1.5, FR-5.3, FR-5.4).
+    match /lessons/{lessonId}/challenge/{answerId} {
+      allow create: if request.resource.data.keys().hasAll(['email', 'box', 'server_time'])
+        && request.resource.data.keys().hasOnly(['email', 'box', 'server_time'])
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 100
+        && request.resource.data.email.matches('^[^@\\s]+@[^@\\s]+$')
+        && request.resource.data.box is int
+        && request.resource.data.box >= 0
+        && request.resource.data.box <= get(/databases/$(database)/documents/lessons/$(lessonId)).data.challenge_boxes
+        && request.resource.data.server_time == request.time
+        && get(/databases/$(database)/documents/lessons/$(lessonId)).data.challenge_open == true;
+    }
+
     // A comment: anonymous (text and server time only), 1-200 characters, and only when the
     // lecturer's mode allows it: "during" the lesson, or "after" it (once the lesson is closed).
     match /lessons/{lessonId}/comments/{commentId} {

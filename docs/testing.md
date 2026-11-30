@@ -102,13 +102,17 @@ flowchart TB
 | An extra field, for example `email` on a comment | create | **denied** (FR-7.2) |
 | An answer after the poll's `closes_at` | create | **denied** (FR-8.6) |
 | A challenge answer after the challenge is closed | create | **denied** (FR-5.4) |
+| A challenge answer with a box number that does not exist | create | **denied** (FR-5.3) |
+| Reading challenge answers from a phone | read | **denied** (NFR-12): they hold emails |
 | Changing or deleting any record | update, delete | **denied** (NFR-12) |
 | Reading check-ins from a phone | read | **denied** (NFR-12): the emails are read only by Python |
 | A check-in with a code saved more than 60 s ago | create | **denied** (FR-2.6) |
 | A check-in with a code that does not exist | create | **denied** (FR-2.6) |
 | Any other collection | read, create | **denied** |
 
-**Example with numbers:** 11 cases. Each one runs once with no key, and then once with the key. Expected: with no key, 1 is allowed and 10 are denied. With the key, all 11 pass, which shows why the key must not be used for this test.
+**Example with numbers:** 13 cases. Each one runs once with no key, and then once with the key. Expected: with no key, 1 is allowed and 12 are denied. With the key, all 13 pass, which shows why the key must not be used for this test.
+
+**Run on 30/11 (part 3, the challenge), no key, invented data:** 9 of 9 as expected. Box 2 and box 0 ("not in the photo") while open: allowed. Box 4 of 3, box -1, a box as text, an extra field, a bad email, reading the answers, and an answer after the challenge closed: denied. Closing the lesson then deleted the 2 answers.
 
 ## 6. One end-to-end run
 

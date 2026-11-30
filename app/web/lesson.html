@@ -7,7 +7,7 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 16px; max-width: 480px; background: #fff; color: #111; }
     h1 { font-size: 24px; } h2 { font-size: 20px; margin-top: 28px; }
-    textarea, button { font-size: 18px; padding: 10px; width: 100%; box-sizing: border-box; margin: 6px 0; }
+    textarea, input, button { font-size: 18px; padding: 10px; width: 100%; box-sizing: border-box; margin: 6px 0; }
     button { background: #1a5fb4; color: #fff; border: 0; border-radius: 6px; }
     button.option { background: #fff; color: #1a5fb4; border: 2px solid #1a5fb4; }
     button.option:disabled { opacity: 0.45; }
@@ -17,6 +17,16 @@
 </head>
 <body>
   <h1>Lesson</h1>
+
+  <div id="challenge" hidden>
+    <h2>Challenge</h2>
+    <p>Find yourself in the photo on the projector, and type the number of your box.</p>
+    <p class="muted" id="challenge-email"></p>
+    <input id="box" type="number" inputmode="numeric" min="1" placeholder="Box number">
+    <button id="send-box">Send my box</button>
+    <button id="not-in-photo" class="option">I am not in the photo</button>
+    <p id="challenge-status"></p>
+  </div>
 
   <h2>Poll</h2>
   <div id="poll"><p class="muted">No poll right now. It will appear here by itself.</p></div>
@@ -55,6 +65,29 @@
     }
 
     // Comments: open or closed by the lecturer's mode. The security rules enforce it too.
+    const EMAIL_KEY = "teaching-tool-email";  // saved by the check-in page
+    let challengeOpen, boxes = 0;
+    const say = (text, cls) => { $("challenge-status").textContent = text; $("challenge-status").className = cls; };
+
+    async function sendBox(box) {
+      if (box !== 0 && !(Number.isInteger(box) && box >= 1 && box <= boxes)) {
+        say(`Type a number from 1 to ${boxes}.`, "bad");
+        return;
+      }
+      say("Sending…", "muted");
+      try {
+        await addDoc(collection(db, "lessons", lesson, "challenge"),
+          { email: localStorage.getItem(EMAIL_KEY), box, server_time: serverTimestamp() });
+        say((box === 0 ? "Sent: I am not in the photo ✓" : `Sent: box ${box} ✓`) +
+            " You can send again to fix it.", "ok");
+      } catch {
+        say("The challenge is closed.", "bad");
+      }
+    }
+    // An empty field is not box 0: only the "not in the photo" button sends 0.
+    $("send-box").addEventListener("click", () => sendBox($("box").value.trim() ? Number($("box").value) : -1));
+    $("not-in-photo").addEventListener("click", () => sendBox(0));
+
     let lastMode;
     onSnapshot(doc(db, "lessons", lesson), (snap) => {
       const l = snap.data() || {};
@@ -62,6 +95,15 @@
         $("comment-status").textContent = "";  // an old "Comment sent" no longer applies
       }
       lastMode = l.comment_mode;
+      // Challenge: shown only while the lecturer has it open. The photo itself is only on the projector.
+      if (l.challenge_open !== challengeOpen) $("challenge-status").textContent = "";
+      challengeOpen = l.challenge_open === true;
+      boxes = l.challenge_boxes || 0;
+      $("challenge").hidden = !challengeOpen;
+      const email = localStorage.getItem(EMAIL_KEY);
+      $("challenge-email").textContent = email ? "Email: " + email : "";
+      $("send-box").disabled = $("not-in-photo").disabled = !email;
+      if (challengeOpen && !email) say("Check in first, with the code on the projector.", "bad");
       const open = l.comment_mode === "during" || (l.comment_mode === "after" && l.closed === true);
       $("comment-form").hidden = !open;
       $("comment-closed").hidden = open;

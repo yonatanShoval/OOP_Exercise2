@@ -86,7 +86,7 @@ Each requirement has an ID. The use case column links it to the use cases docume
 
 | ID | Requirement |
 |---|---|
-| FR-2.1 | The lecturer starts and stops check-in from the window. While it is on, the window shows a rotating code on the projector. The code changes every 10 seconds. |
+| FR-2.1 | The lecturer starts and stops check-in from the window, at any time in the lesson: often in the middle or at the end, not only at the start. While it is on, the window shows a rotating code on the projector. The code changes every 10 seconds. |
 | FR-2.2 | Each code is saved in the database with the server time at which it was shown. |
 | FR-2.3 | When a student scans the code, the phone opens the check-in page of that lesson. |
 | FR-2.4 | The first time, the student types their email. The phone remembers it. Later check-ins send it with no typing. The student can change it. |
@@ -118,9 +118,9 @@ Each requirement has an ID. The use case column links it to the use cases docume
 
 | ID | Requirement |
 |---|---|
-| FR-5.1 | The challenge runs during the lesson. The lecturer starts it from the window. |
+| FR-5.1 | The challenge runs during the lesson, at any time once a head count exists: often in the middle or at the end. The lecturer starts it from the window. |
 | FR-5.2 | The window shows the photo with the highest count on the projector only, with a number on each box. The photo is not sent to the phones or to the cloud. |
-| FR-5.3 | Each checked-in student types the number of their own box on the phone, or chooses "I am not in the photo". |
+| FR-5.3 | Each checked-in student types the number of their own box on the lesson page, or chooses "I am not in the photo". The phone sends the email it saved at check-in. A student can send again to fix a wrong number; the last answer counts. |
 | FR-5.4 | The lecturer closes the challenge. After that, answers are rejected. |
 | FR-5.5 | After the challenge, the window lists:<br>- boxes chosen by more than one student,<br>- students who chose "I am not in the photo",<br>- checked-in students who did not answer,<br>- boxes that no one chose. |
 
