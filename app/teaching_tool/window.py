@@ -23,6 +23,7 @@ from .course import Course
 from .headcount import HeadCounter
 from .lesson import Lesson
 from .llm import GeminiLlmEngine
+from .review import REVIEW_MODEL, ReviewCache, ReviewRunner, label, read_links, save_report
 from .settings import load_last_course, save_last_course
 from .summarizer import FALLBACK_MODEL, MAIN_MODEL, Summarizer, read_transcript, save_summary
 from .xlsx_writer import XlsxSheetWriter
@@ -56,9 +57,24 @@ class LecturerWindow:
         self.root = tk.Tk()
         self.root.title("Teaching Tool: lecturer")
         self.root.configure(bg="white")
-        buttons = tk.Frame(self.root, bg="white")
-        buttons.pack(side="left", fill="y", padx=10, pady=10)
+        # Two columns of grouped buttons, so the window fits a 1366 x 768 screen.
         self.btn = {}
+
+        def group(parent, title):
+            frame = tk.LabelFrame(parent, text=title, font=("Segoe UI", 11, "bold"), bg="white", padx=6, pady=4)
+            frame.pack(fill="x", pady=(0, 8))
+            return frame
+
+        def button(frame, key, text, command):
+            self.btn[key] = tk.Button(frame, text=text, command=command, font=FONT, width=21, anchor="w")
+            self.btn[key].pack(pady=2)
+
+        col1 = tk.Frame(self.root, bg="white")
+        col1.pack(side="left", fill="y", padx=(10, 5), pady=10)
+        col2 = tk.Frame(self.root, bg="white")
+        col2.pack(side="left", fill="y", padx=5, pady=10)
+
+        lesson = group(col1, "Lesson")
         for key, text, command in [
             ("load", "1. Load course list", self.load_course),
             ("open", "2. Open lesson", self.open_lesson),
@@ -67,33 +83,31 @@ class LecturerWindow:
             ("compare", "5. Compare", self.compare),
             ("challenge", "Start challenge", self.toggle_challenge),
             ("decide", "Decide…", self.decide),
-            ("poll", "Open a poll", self.open_poll),
             ("sheet", "6. Write sheet (.xlsx)", self.write_sheet),
             ("close", "7. Close lesson", self.close_lesson),
         ]:
-            self.btn[key] = tk.Button(buttons, text=text, command=command, font=FONT, width=24, anchor="w")
-            self.btn[key].pack(pady=3)
+            button(lesson, key, text, command)
 
-        tk.Label(buttons, text="Comments:", font=FONT, bg="white").pack(anchor="w", pady=(12, 0))
+        during = group(col2, "During the lesson")
+        button(during, "poll", "Open a poll", self.open_poll)
+        tk.Label(during, text="Comments:", font=FONT, bg="white").pack(anchor="w", pady=(6, 0))
         self.comment_mode = tk.StringVar(value="during")
         self.mode_buttons = [
-            tk.Radiobutton(buttons, text=text, value=value, variable=self.comment_mode, font=FONT, bg="white",
+            tk.Radiobutton(during, text=text, value=value, variable=self.comment_mode, font=FONT, bg="white",
                            command=self.set_comment_mode)
             for value, text in [("during", "During the lesson"), ("after", "Only after the lesson"), ("closed", "Closed")]
         ]
         for rb in self.mode_buttons:
             rb.pack(anchor="w")
-        # After the lesson, in "after" mode: write the late comments to the sheet and close comments (UC-8).
-        self.btn["close_comments"] = tk.Button(buttons, text="Close comments", command=self.close_comments,
-                                               font=FONT, width=24, anchor="w")
-        self.btn["close_comments"].pack(pady=(6, 3))
 
-        # After the lesson, no open lesson needed (feature 4).
-        tk.Label(buttons, text="After the lesson:", font=FONT, bg="white").pack(anchor="w", pady=(12, 0))
-        self.btn["summary"] = tk.Button(buttons, text="Summarize lesson", command=self.summarize_lesson,
-                                        font=FONT, width=24, anchor="w")
-        self.btn["summary"].pack(pady=3)
+        after = group(col2, "After the lesson")
+        # In "after" mode: write the late comments to the sheet and close comments (UC-8).
+        button(after, "close_comments", "Close comments", self.close_comments)
+        # No open lesson needed (features 4 and 5).
+        button(after, "summary", "Summarize lesson", self.summarize_lesson)
+        button(after, "review", "Review homework", self.review_homework)
         self.summarizing = False
+        self.reviewing = False
 
         right = tk.Frame(self.root, bg="white")
         right.pack(side="left", fill="both", expand=True, padx=10, pady=10)
@@ -103,7 +117,7 @@ class LecturerWindow:
         self.counts.pack(fill="x")
         self.status = tk.Label(right, text="", font=FONT, fg="#1a5fb4", bg="white", anchor="w")
         self.status.pack(fill="x")
-        self.log_box = tk.Text(right, width=70, height=22, font=("Consolas", 11))
+        self.log_box = tk.Text(right, width=60, height=20, font=("Consolas", 10), wrap="word")
         self.log_box.pack(fill="both", expand=True)
 
         self.projector = None
@@ -132,8 +146,8 @@ class LecturerWindow:
         if self.counting:  # one count at a time; Close lesson waits too, so no photo is deleted mid-count
             self.btn["photos"]["state"] = self.btn["close"]["state"] = "disabled"
         self.btn["close_comments"]["state"] = "normal" if self.late_comments else "disabled"
-        if "summary" in self.btn:
-            self.btn["summary"]["state"] = "disabled" if self.summarizing else "normal"
+        self.btn["summary"]["state"] = "disabled" if self.summarizing else "normal"
+        self.btn["review"]["state"] = "disabled" if self.reviewing else "normal"
         self.btn["checkin"]["text"] = "3. Stop check-in" if self.checkin_on else "3. Start check-in"
         self.show_counts()
 
@@ -187,6 +201,19 @@ class LecturerWindow:
                         os.startfile(html_path)
                     except OSError as e:
                         self.log(f"Could not open the summary automatically: {e}")
+                elif kind == "review_done":
+                    self.reviewing = False
+                    html_path, ok, total = value
+                    self.log(f"Review ready: {ok} of {total} repositories reviewed. {html_path}")
+                    self.update_buttons()
+                    try:
+                        os.startfile(html_path)
+                    except OSError as e:
+                        self.log(f"Could not open the report automatically: {e}")
+                elif kind == "review_failed":
+                    self.reviewing = False
+                    self.log(f"Review failed: {value}")
+                    self.update_buttons()
                 elif kind == "summary_failed":
                     self.summarizing = False
                     self.log(f"Summary failed: {value}")
@@ -427,6 +454,51 @@ class LecturerWindow:
                 self.events.put(("summary_done", (md_path, html_path, summary.model)))
             except Exception as e:  # shown in the window, not lost in the thread
                 self.events.put(("summary_failed", e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def review_homework(self):
+        """Feature 5, minimal: a file of public GitHub links in, one HTML report out (FR-10.x)."""
+        path = filedialog.askopenfilename(title="Repository links (.txt, one per line, or .xlsx)",
+                                          initialdir=PRIVATE_DIR, filetypes=[("Links", "*.txt *.xlsx")])
+        if not path:
+            return
+        try:
+            links = read_links(path)
+        except (OSError, ValueError, UnicodeDecodeError) as e:
+            messagebox.showerror("Review homework", f"Could not read the links:\n{e}")
+            return
+        if not links:
+            messagebox.showerror("Review homework", "No public GitHub repository links were found.\n"
+                                                    "Expected: https://github.com/<owner>/<repo>")
+            return
+        cache = ReviewCache.next_to(path)
+        needed = cache.requests_needed(links, REVIEW_MODEL)
+        saved = sum(cache.get(link, label(i), REVIEW_MODEL) is not None for i, link in enumerate(links))
+        if not messagebox.askyesno(
+                "Send the repositories to Gemini?",
+                f"{len(links)} repositories from {Path(path).name}; {saved} already have a saved review.\n\n"
+                f"Each new one is read through the GitHub API (text files only, in memory; no code from it "
+                f"is run), packed into text under an anonymous name (Repo A, Repo B, ...), and sent to the "
+                f"Gemini API (free tier), model {REVIEW_MODEL}.\n"
+                f"This run needs {needed} request(s) of the 20 allowed per day.\n\n"
+                "On the free tier, Google uses the content. Send only public repositories.\n\nSend them?"):
+            self.log("Review: not sent, at the lecturer's choice.")
+            return
+        self.reviewing = True
+        self.update_buttons()
+        self.log(f"Reviewing {len(links)} repositories in the background…")
+        progress = lambda message: self.events.put(("llm_progress", message))
+
+        def work():
+            try:
+                runner = ReviewRunner(GeminiLlmEngine(REVIEW_MODEL, on_progress=progress), on_progress=progress)
+                reviews = runner.run(links, cache)
+                comparison = runner.compare_class(reviews)
+                _, html_path, key_path = save_report(reviews, comparison, REVIEW_MODEL, path)
+                progress(f"Key (lecturer only, not for the projector): {key_path}")
+                self.events.put(("review_done", (html_path, sum(bool(r.text) for r in reviews), len(reviews))))
+            except Exception as e:  # shown in the window, not lost in the thread
+                self.events.put(("review_failed", e))
         threading.Thread(target=work, daemon=True).start()
 
     def close_comments(self):

@@ -17,5 +17,11 @@ private-notes/
 # Lecturer window settings (path of the last course list, local only)
 app/local_settings.json
 
+# Homework review: saved reviews and reports, next to the links file (local only)
+*.review-cache.json
+*.review.md
+*.review.html
+*.review.key.html
+
 # Model weights (large, AGPL-3.0, downloaded on first use)
 *.pt
