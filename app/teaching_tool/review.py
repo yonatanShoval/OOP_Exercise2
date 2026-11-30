@@ -37,20 +37,31 @@ class Review:
         return float(m.group(1)) if m else None
 
 
-def read_links(path) -> list[str]:
-    """Public GitHub links from a .txt (one per line) or an .xlsx (any cell). Others are skipped; no duplicates."""
+def read_entries(path) -> list[tuple[str, str | None]]:
+    """(link, student name) pairs. From an .xlsx, the name is the other text cells of the link's row;
+    from a .txt (one link per line) there is no name. Only public GitHub links; no duplicates.
+    The names stay on this computer: they are never sent to Gemini."""
     path = Path(path)
     if path.suffix.lower() == ".xlsx":
         wb = openpyxl.load_workbook(path, read_only=True)
-        cells = [str(c) for ws in wb.worksheets for row in ws.iter_rows(values_only=True) for c in row if c]
+        rows = [[str(c).strip() for c in row if isinstance(c, str) and c.strip()]
+                for ws in wb.worksheets for row in ws.iter_rows(values_only=True)]
     else:
-        cells = path.read_text(encoding="utf-8-sig").splitlines()
-    links = []
-    for c in cells:
-        c = c.strip().rstrip("/")
-        if parse_link(c) and c not in links:
-            links.append(c)
-    return links
+        rows = [[line.strip()] for line in path.read_text(encoding="utf-8-sig").splitlines()]
+    entries, seen = [], set()
+    for cells in rows:
+        for c in cells:
+            link = c.rstrip("/")
+            if parse_link(link) and link not in seen:
+                seen.add(link)
+                name = " ".join(x for x in cells if x is not c and not parse_link(x.rstrip("/")))
+                entries.append((link, name or None))
+    return entries
+
+
+def read_links(path) -> list[str]:
+    """Public GitHub links from a .txt (one per line) or an .xlsx (any cell). Others are skipped; no duplicates."""
+    return [link for link, _ in read_entries(path)]
 
 
 def label(i: int) -> str:
@@ -160,39 +171,68 @@ class ReviewRunner:
                     "so it needs only one request.**")
 
 
-def report_markdown(reviews: list[Review], comparison: str, model: str, compare_model: str | None = None) -> str:
+LABEL = re.compile(r"\bRepo [A-Z]{1,3}\b")
+
+
+def who(r: Review, names: dict) -> str:
+    """The student's name from the links file, or the repository link when there is no name."""
+    return names.get(r.link) or r.link
+
+
+def report_markdown(reviews: list[Review], comparison: str, model: str, compare_model: str | None = None,
+                    names: dict | None = None) -> str:
+    """The lecturer report: everything, with the student next to each label. Not for sharing."""
+    names = names or {}
     ranked = sorted(reviews, key=lambda r: (r.total() is None, -(r.total() or 0)))
-    lines = [f"# Homework review", "",
-             f"Model: `{model}` (Gemini API, free tier). This review supports a human grader and does not "
-             "replace one.", "", "## Ranking by total score", "", "| Label | Total /60 | Status |",
-             "|---|---|---|"]
+    lines = ["# Homework review: lecturer report", "",
+             "**Lecturer only. Not for sharing or projecting:** it has the students' names. "
+             "Each student gets their own copy from the student-copies folder.", "",
+             f"Model: `{model}` (Gemini API, free tier). The names were never sent to Gemini. This review "
+             "supports a human grader and does not replace one.", "", "## Ranking by total score", "",
+             "| Label | Student | Total /60 | Status |", "|---|---|---|---|"]
     for r in ranked:
-        lines.append(f"| {r.label} | {r.total() if r.total() is not None else '—'} | "
+        lines.append(f"| {r.label} | {who(r, names)} | {r.total() if r.total() is not None else '—'} | "
                      f"{'reviewed' if r.text else 'failed: ' + r.error} |")
-    lines += ["", "## Class comparison", ""]
+    lines += ["", "## Patterns in the class", ""]
     if compare_model:
         lines += [f"*Made by `{compare_model}`. It changes no score: the ranking above comes from each "
                   "review's TOTAL line.*", ""]
     lines += [comparison, ""]
     for r in reviews:
-        lines += [f"## {r.label}", "", r.text or f"**Failed:** {r.error}", ""]
-    return "\n".join(lines) + "\n"  # no links: this report is safe to show in class
+        lines += [f"## {r.label}: {who(r, names)}", "", r.text or f"**Failed:** {r.error}", ""]
+    return "\n".join(lines) + "\n"
 
 
-def key_markdown(reviews: list[Review]) -> str:
-    lines = ["# Key: label to repository (lecturer only, do not share or project)", "",
-             "| Label | Link |", "|---|---|"]
-    return "\n".join(lines + [f"| {r.label} | {r.link} |" for r in reviews]) + "\n"
+def student_markdown(r: Review, comparison: str) -> str:
+    """One student's copy: their own review, and the class patterns. No names, no other label or score."""
+    patterns = LABEL.sub(lambda m: m.group(0) if m.group(0) == r.label else "another submission", comparison)
+    return (f"# Your homework review ({r.label})\n\n"
+            "This review was made by an LLM (Gemini). It supports the human grader and does not replace one.\n\n"
+            f"{r.text}\n\n## Patterns in the class\n\n{patterns}\n")
+
+
+def safe_file_name(text: str) -> str:
+    """Letters (any language), digits, spaces, '-' and '_' only."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w\s-]", "", text, flags=re.UNICODE)).strip()[:80] or "student"
 
 
 def save_report(reviews: list[Review], comparison: str, model: str, links_path,
-                compare_model: str | None = None) -> tuple[Path, Path, Path]:
-    """Save next to the links file: <name>.review.md / .html (anonymous), and <name>.review.key.html."""
+                compare_model: str | None = None, names: dict | None = None) -> tuple[Path, Path, Path]:
+    """Save next to the links file: the lecturer report <name>.review.md / .html, and one copy per
+    reviewed student in student-copies/. Returns (report .md, report .html, the copies folder)."""
+    names = names or {}
     p = Path(links_path)
-    md = report_markdown(reviews, comparison, model, compare_model)
+    md = report_markdown(reviews, comparison, model, compare_model, names)
     md_path, html_path = p.with_name(p.stem + ".review.md"), p.with_name(p.stem + ".review.html")
-    key_path = p.with_name(p.stem + ".review.key.html")
     md_path.write_text(md, encoding="utf-8")
-    html_path.write_text(to_html(f"Homework review: {p.stem}", md), encoding="utf-8")
-    key_path.write_text(to_html(f"Key (lecturer only): {p.stem}", key_markdown(reviews)), encoding="utf-8")
-    return md_path, html_path, key_path
+    html_path.write_text(to_html(f"Lecturer report: {p.stem}", md), encoding="utf-8")
+    copies = p.parent / "student-copies"
+    copies.mkdir(exist_ok=True)
+    for r in reviews:
+        if not r.text:
+            continue  # a failed review has no copy; the lecturer report lists it
+        name = names.get(r.link)
+        file_name = safe_file_name(f"{r.label} - {name}" if name else r.label) + ".html"
+        (copies / file_name).write_text(to_html(f"Your homework review ({r.label})",
+                                                student_markdown(r, comparison)), encoding="utf-8")
+    return md_path, html_path, copies

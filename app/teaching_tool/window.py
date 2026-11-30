@@ -23,7 +23,7 @@ from .course import Course
 from .headcount import HeadCounter
 from .lesson import Lesson
 from .llm import GeminiLlmEngine
-from .review import REVIEW_MODEL, ReviewCache, ReviewRunner, label, read_links, save_report
+from .review import REVIEW_MODEL, ReviewCache, ReviewRunner, label, read_entries, save_report
 from .settings import load_last_course, load_last_dir, save_last_course, save_last_dir
 from .summarizer import FALLBACK_MODEL, MAIN_MODEL, Summarizer, read_transcript, save_summary
 from .xlsx_writer import XlsxSheetWriter
@@ -203,13 +203,16 @@ class LecturerWindow:
                         self.log(f"Could not open the summary automatically: {e}")
                 elif kind == "review_done":
                     self.reviewing = False
-                    html_path, ok, total = value
-                    self.log(f"Review ready: {ok} of {total} repositories reviewed. {html_path}")
+                    html_path, copies, ok, total = value
+                    self.log(f"Review ready: {ok} of {total} repositories reviewed.")
+                    self.log(f"  Lecturer report (has names, not for sharing): {html_path}")
+                    self.log(f"  Student copies (one per student, no names): {copies}")
                     self.update_buttons()
-                    try:
-                        os.startfile(html_path)
-                    except OSError as e:
-                        self.log(f"Could not open the report automatically: {e}")
+                    for target in (html_path, copies):
+                        try:
+                            os.startfile(target)
+                        except OSError as e:
+                            self.log(f"Could not open {target} automatically: {e}")
                 elif kind == "review_failed":
                     self.reviewing = False
                     self.log(f"Review failed: {value}")
@@ -467,7 +470,9 @@ class LecturerWindow:
             return
         save_last_dir("links", path)  # the folder only
         try:
-            links = read_links(path)
+            entries = read_entries(path)
+            links = [link for link, _ in entries]
+            names = {link: name for link, name in entries if name}  # stay on this computer
         except (OSError, ValueError, UnicodeDecodeError) as e:
             messagebox.showerror("Review homework", f"Could not read the links:\n{e}")
             return
@@ -483,7 +488,7 @@ class LecturerWindow:
                 f"{len(links)} repositories from {Path(path).name}; {saved} already have a saved review.\n\n"
                 f"Each new one is read through the GitHub API (text files only, in memory; no code from it "
                 f"is run), packed into text under an anonymous name (Repo A, Repo B, ...), and sent to the "
-                f"Gemini API (free tier), model {REVIEW_MODEL}.\n"
+                f"Gemini API (free tier), model {REVIEW_MODEL}. Student names are never sent.\n"
                 f"This run needs {needed} request(s) of the 20 allowed per day.\n\n"
                 "On the free tier, Google uses the content. Send only public repositories.\n\nSend them?"):
             self.log("Review: not sent, at the lecturer's choice.")
@@ -499,9 +504,10 @@ class LecturerWindow:
                                       compare_fallback=GeminiLlmEngine(FALLBACK_MODEL, on_progress=progress))
                 reviews = runner.run(links, cache)
                 comparison = runner.compare_class(reviews)
-                _, html_path, key_path = save_report(reviews, comparison, REVIEW_MODEL, path, runner.compare_model)
-                progress(f"Key (lecturer only, not for the projector): {key_path}")
-                self.events.put(("review_done", (html_path, sum(bool(r.text) for r in reviews), len(reviews))))
+                _, html_path, copies = save_report(reviews, comparison, REVIEW_MODEL, path,
+                                                   runner.compare_model, names)
+                self.events.put(("review_done", (html_path, copies, sum(bool(r.text) for r in reviews),
+                                                 len(reviews))))
             except Exception as e:  # shown in the window, not lost in the thread
                 self.events.put(("review_failed", e))
         threading.Thread(target=work, daemon=True).start()

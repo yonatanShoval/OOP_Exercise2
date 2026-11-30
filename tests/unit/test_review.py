@@ -6,7 +6,7 @@ import openpyxl
 
 from teaching_tool.bundler import RepoBundler, RepoFiles, parse_link
 from teaching_tool.llm import LlmEngine, LlmUnavailable
-from teaching_tool.review import Review, ReviewCache, ReviewRunner, label, read_links, save_report
+from teaching_tool.review import Review, ReviewCache, ReviewRunner, label, read_entries, read_links, save_report
 
 
 def make_zip(files: dict) -> RepoFiles:
@@ -76,22 +76,44 @@ def test_run_reviews_each_repo_then_compares_and_a_failure_does_not_stop_it(tmp_
     assert "s/one" not in engine.asked[-1]  # the links never go to Gemini
 
     links = tmp_path / "links.txt"
-    md_path, html_path, key_path = save_report(reviews, comparison, "fake", links)
+    md_path, html_path, copies = save_report(reviews, comparison, "fake", links)
     md = md_path.read_text(encoding="utf-8")
-    assert md.index("| Repo B | 50.0") < md.index("| Repo A | 41.0") < md.index("| Repo C | —")
+    assert md.index("| Repo B |") < md.index("| Repo A |") < md.index("| Repo C |")
+    assert "| Repo B | https://github.com/s/two | 50.0 |" in md  # no name in a .txt: the link instead
     assert "<table>" in html_path.read_text(encoding="utf-8")
 
 
-def test_the_report_has_no_links_and_the_key_is_a_separate_file(tmp_path):
-    reviews = [Review("Repo A", "https://github.com/s/one", text="TOTAL: 41/60"),
-               Review("Repo B", "https://github.com/s/two", error="busy")]
-    md_path, html_path, key_path = save_report(reviews, "comparison", "fake", tmp_path / "links.txt")
-    for report in (md_path, html_path):
-        text = report.read_text(encoding="utf-8")
-        assert "github.com" not in text and "Key" not in text  # safe to project in class
-    assert key_path.name == "links.review.key.html"
-    key = key_path.read_text(encoding="utf-8")
-    assert "https://github.com/s/one" in key and "https://github.com/s/two" in key
+def test_names_come_from_the_xlsx_row_and_never_go_to_gemini(tmp_path):
+    xlsx = tmp_path / "links.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.append(["Dana", "Levi", "https://github.com/s/one", 7])
+    wb.active.append(["https://github.com/s/two"])
+    wb.save(xlsx)
+    assert read_entries(xlsx) == [("https://github.com/s/one", "Dana Levi"), ("https://github.com/s/two", None)]
+    engine = FakeEngine()
+    zips = {"one": make_zip({"README.md": "A"}), "two": make_zip({"README.md": "B"})}
+    runner = ReviewRunner(engine, fetch=lambda o, r: zips[r])
+    runner.compare_class(runner.run(["https://github.com/s/one", "https://github.com/s/two"]))
+    assert not any("Dana" in sent or "Levi" in sent for sent in engine.asked)
+
+
+def test_a_student_copy_has_no_other_label_or_name(tmp_path):
+    reviews = [Review("Repo A", "https://github.com/s/one", text="Repo A: good README.\nTOTAL: 41/60"),
+               Review("Repo B", "https://github.com/s/two", text="Repo B: clear SRS.\nTOTAL: 50/60"),
+               Review("Repo C", "https://github.com/s/three", error="busy")]
+    names = {"https://github.com/s/one": "Dana Levi", "https://github.com/s/two": "Noam Cohen"}
+    comparison = "Most READMEs are clear. Repo B shows a good SRS."  # a label that slipped through
+    md_path, _, copies = save_report(reviews, comparison, "fake", tmp_path / "links.xlsx", names=names)
+    lecturer = md_path.read_text(encoding="utf-8")
+    assert "Dana Levi" in lecturer and "Noam Cohen" in lecturer and "Lecturer only" in lecturer
+    files = sorted(f.name for f in copies.iterdir())
+    assert files == ["Repo A - Dana Levi.html", "Repo B - Noam Cohen.html"]  # no copy for a failed review
+    a = (copies / "Repo A - Dana Levi.html").read_text(encoding="utf-8")
+    assert "good README" in a and "41/60" in a and "Most READMEs are clear" in a
+    for other in ("Repo B", "Repo C", "Noam", "Cohen", "50/60", "clear SRS", "Dana", "Levi", "github.com"):
+        assert other not in a, other
+    assert "another submission shows a good SRS" in a
+    assert not (tmp_path / "links.review.key.html").exists()
 
 
 def test_a_busy_comparison_still_writes_the_report_and_the_key(tmp_path):
@@ -108,8 +130,8 @@ def test_a_busy_comparison_still_writes_the_report_and_the_key(tmp_path):
     reviews = runner.run(links, cache)
     comparison = runner.compare_class(reviews)
     assert "Class comparison failed (busy)" in comparison
-    md_path, html_path, key_path = save_report(reviews, comparison, "fake", links_file)
-    assert "TOTAL: 50/60" in md_path.read_text(encoding="utf-8") and key_path.exists()
+    md_path, html_path, copies = save_report(reviews, comparison, "fake", links_file)
+    assert "TOTAL: 50/60" in md_path.read_text(encoding="utf-8") and len(list(copies.iterdir())) == 2
     assert ReviewCache.next_to(links_file).requests_needed(links, "fake") == 1  # next run: the comparison only
 
 
@@ -134,7 +156,7 @@ def test_a_busy_comparison_falls_back_but_reviews_never_do(tmp_path):
     md = save_report(reviews, comparison, "main", tmp_path / "links.txt", runner.compare_model)[0]
     text = md.read_text(encoding="utf-8")
     assert "Made by `fallback`" in text
-    assert text.index("| Repo B | 50.0") < text.index("| Repo A | 41.0")  # ranking from TOTAL lines only
+    assert text.index("| Repo B |") < text.index("| Repo A |")  # ranking from TOTAL lines only
 
 
 def test_saved_reviews_are_not_sent_again(tmp_path):

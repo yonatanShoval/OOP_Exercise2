@@ -21,7 +21,7 @@ app/local_settings.json
 *.review-cache.json
 *.review.md
 *.review.html
-*.review.key.html
+student-copies/
 
 # Model weights (large, AGPL-3.0, downloaded on first use)
 *.pt
