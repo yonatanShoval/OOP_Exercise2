@@ -43,7 +43,7 @@ The exact details of each feature (how check-in works, what the lecturer uploads
 ## Progress
 
 - [x] 1. Repository, problem and scope (this README)
-- [ ] 2. Submit the repository
+- [x] 2. Submit the repository
 - [x] 3. Tools report (every tool tested for real): [docs/tools-report.md](docs/tools-report.md)
 - [x] 4. SoW: [docs/sow.md](docs/sow.md)
 - [x] 5. SRS: [docs/srs.md](docs/srs.md)
