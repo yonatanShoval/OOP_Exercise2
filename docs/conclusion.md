@@ -38,4 +38,4 @@ The design is in the SoW, SRS, use cases, components, diagrams and testing strat
 
 ## 4. The live demo
 
-The live demo in class (step 11) shows attendance end to end, comments and polls live. The summary and the review depend on Gemini, so they run before the lesson and their saved results are shown. A backup run will be recorded before the demo.
+The live demo in class (step 11) shows attendance end to end, comments and polls live. The summary and the review also run live: they start in the background at the start of the demo, and run while attendance is shown. If Gemini stays busy, the window's log shows the retries, and a saved result from the same morning is shown instead, and we say so. A backup run will be recorded before the demo.
