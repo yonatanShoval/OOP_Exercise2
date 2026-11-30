@@ -6,10 +6,21 @@ file on the lecturer's computer (FR-6.3, FR-6.4, D49).
 from pathlib import Path
 
 import openpyxl
+from openpyxl.utils import get_column_letter
 
 from .sheet_writer import SheetWriter
 
 FIXED = ["First name", "Last name", "Email", "Group"]
+MAX_WIDTH = 60  # long comments stay readable without a huge column
+
+
+def save_fitted(wb, path):
+    """Fit every column of every tab to its longest value, then save."""
+    for ws in wb.worksheets:
+        for col in ws.iter_cols():
+            longest = max((len(str(c.value)) for c in col if c.value is not None), default=0)
+            ws.column_dimensions[get_column_letter(col[0].column)].width = min(longest + 2, MAX_WIDTH)
+    wb.save(path)
 
 
 class XlsxSheetWriter(SheetWriter):
@@ -20,7 +31,11 @@ class XlsxSheetWriter(SheetWriter):
         """Add (or replace) this lesson's column. Students are matched by email."""
         if self.path.exists():
             wb = openpyxl.load_workbook(self.path)
-            ws = wb.active
+            if "Attendance" in wb.sheetnames:
+                ws = wb["Attendance"]
+            else:  # the file was made by write_comments only
+                ws = wb.create_sheet("Attendance", 0)
+                ws.append(FIXED)
         else:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             wb = openpyxl.Workbook()
@@ -44,7 +59,7 @@ class XlsxSheetWriter(SheetWriter):
                     ws.cell(row=r, column=c, value=data[key])
                 row_of[data["email"].lower()] = r
             ws.cell(row=r, column=col, value=data["status"])
-        wb.save(self.path)
+        save_fitted(wb, self.path)
         return str(self.path)
 
     def write_lesson_summary(self, lesson_name, checked_in, head_count):
@@ -58,11 +73,17 @@ class XlsxSheetWriter(SheetWriter):
                 ws.delete_rows(r)
                 break
         ws.append([lesson_name, checked_in, head_count])
-        wb.save(self.path)
+        save_fitted(wb, self.path)
 
     def write_comments(self, lesson_name, rows):
         """The "Comments" tab. This lesson's old rows are replaced, so writing again does not repeat them."""
-        wb = openpyxl.load_workbook(self.path)
+        if self.path.exists():
+            wb = openpyxl.load_workbook(self.path)
+        else:  # late comments of a lesson whose sheet was never written
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            wb = openpyxl.Workbook()
+            wb.active.title = "Comments"
+            wb.active.append(["Lesson", "Time", "Text"])
         if "Comments" not in wb.sheetnames:
             wb.create_sheet("Comments").append(["Lesson", "Time", "Text"])
         ws = wb["Comments"]
@@ -71,4 +92,4 @@ class XlsxSheetWriter(SheetWriter):
                 ws.delete_rows(r)
         for row in rows:
             ws.append([lesson_name, row["time"], row["text"]])
-        wb.save(self.path)
+        save_fitted(wb, self.path)

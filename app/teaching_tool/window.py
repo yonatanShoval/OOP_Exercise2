@@ -21,6 +21,7 @@ from .polls import PollService, DEFAULT_DURATION_S
 from .course import Course
 from .headcount import HeadCounter
 from .lesson import Lesson
+from .settings import load_last_course, save_last_course
 from .xlsx_writer import XlsxSheetWriter
 
 CHECKIN_URL = "https://oop-exercise2.web.app/checkin.html"
@@ -38,6 +39,7 @@ class LecturerWindow:
         self.events = queue.Queue()
         self.course = self.lesson = self.checkins = self.attendance = None
         self.comments = self.polls = None
+        self.late_comments = None  # a closed lesson's comments, in "after" mode, until Close comments
         self.poll_window = None
         self.checkin_on = False
         self.sheet_written = False
@@ -72,9 +74,15 @@ class LecturerWindow:
         ]
         for rb in self.mode_buttons:
             rb.pack(anchor="w")
+        # After the lesson, in "after" mode: write the late comments to the sheet and close comments (UC-8).
+        self.btn["close_comments"] = tk.Button(buttons, text="Close comments", command=self.close_comments,
+                                               font=FONT, width=24, anchor="w")
+        self.btn["close_comments"].pack(pady=(6, 3))
 
         right = tk.Frame(self.root, bg="white")
         right.pack(side="left", fill="both", expand=True, padx=10, pady=10)
+        self.course_label = tk.Label(right, text="Course list: none", font=FONT, bg="white", anchor="w")
+        self.course_label.pack(fill="x")
         self.counts = tk.Label(right, text="", font=("Segoe UI", 14, "bold"), bg="white", anchor="w", justify="left")
         self.counts.pack(fill="x")
         self.status = tk.Label(right, text="", font=FONT, fg="#1a5fb4", bg="white", anchor="w")
@@ -85,6 +93,9 @@ class LecturerWindow:
         self.projector = None
         self.qr_image = None
         self.update_buttons()
+        last = load_last_course()
+        if last:
+            self.load_course_from(last)
         self.root.after(200, self.poll)
 
     # ---------- helpers ----------
@@ -101,6 +112,7 @@ class LecturerWindow:
             rb["state"] = "normal" if has_lesson else "disabled"
         if self.counting:  # one count at a time; Close lesson waits too, so no photo is deleted mid-count
             self.btn["photos"]["state"] = self.btn["close"]["state"] = "disabled"
+        self.btn["close_comments"]["state"] = "normal" if self.late_comments else "disabled"
         self.btn["checkin"]["text"] = "3. Stop check-in" if self.checkin_on else "3. Start check-in"
         self.show_counts()
 
@@ -146,15 +158,21 @@ class LecturerWindow:
 
     # ---------- actions ----------
     def load_course(self):
-        path = filedialog.askopenfilename(title="Course participant list", initialdir=PRIVATE_DIR,
+        last = load_last_course()
+        path = filedialog.askopenfilename(title="Course participant list",
+                                          initialdir=last.parent if last else PRIVATE_DIR,
                                           filetypes=[("Excel", "*.xlsx")])
-        if not path:
-            return
+        if path:
+            self.load_course_from(path)
+
+    def load_course_from(self, path):
         try:
             self.course = Course.load_xlsx(path)
-        except ValueError as e:
+        except (ValueError, OSError) as e:
             messagebox.showerror("Course list", str(e))
             return
+        save_last_course(path)  # the path only, never the list
+        self.course_label["text"] = f"Course list: {Path(path).name}"
         self.log(f"Loaded {len(self.course.students)} students from {Path(path).name}")
         for w in self.course.warnings:
             self.log("  warning: " + w)
@@ -253,10 +271,7 @@ class LecturerWindow:
         present = sum(r["status"] == "present" for r in rows)
         self.sheet_written = True
         self.log(f"Sheet written: {where} ({present} present of {len(rows)})")
-        try:
-            os.startfile(where)  # opens in Excel, so the sheet appears at once in the demo (Windows)
-        except OSError as e:
-            self.log(f"Could not open the sheet automatically: {e}")
+        self.open_sheet()
 
     def close_lesson(self):
         if not self.sheet_written and not messagebox.askyesno(
@@ -270,10 +285,38 @@ class LecturerWindow:
         if self.poll_window:
             self.poll_window.destroy()
             self.poll_window = None
+        if self.comment_mode.get() == "after":
+            # Comments open now. The window keeps listening; the window must stay open until Close comments.
+            self.late_comments = self.comments
+            self.log("Comments are open after the lesson. Keep this window open, "
+                     "and click Close comments when you are done.")
         self.lesson = self.checkins = self.attendance = self.comments = self.polls = None
         self.sheet_written = False
         self.photo_paths = []
         self.update_buttons()
+
+    def close_comments(self):
+        """Close the late comments of the last lesson, and write all its comments to the sheet."""
+        late = self.late_comments
+        try:
+            XlsxSheetWriter(SHEET_PATH).write_comments(late.lesson.id, late.rows())
+        except PermissionError:
+            self.log("The sheet is open in Excel. Close it, then click Close comments again.")
+            return
+        late.set_mode("closed")
+        self.late_comments = None
+        if self.lesson is None:  # the radio buttons still show the closed lesson, not a newer one
+            self.comment_mode.set("closed")
+        self.log(f"Comments closed. {len(late.rows())} comment(s) of {late.lesson.id} written to the sheet: "
+                 f"{SHEET_PATH}")
+        self.update_buttons()
+        self.open_sheet()
+
+    def open_sheet(self):
+        try:
+            os.startfile(SHEET_PATH)  # opens in Excel, so the sheet appears at once in the demo (Windows)
+        except OSError as e:
+            self.log(f"Could not open the sheet automatically: {e}")
 
     def set_comment_mode(self):
         self.comments.set_mode(self.comment_mode.get())

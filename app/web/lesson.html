@@ -10,6 +10,8 @@
     textarea, button { font-size: 18px; padding: 10px; width: 100%; box-sizing: border-box; margin: 6px 0; }
     button { background: #1a5fb4; color: #fff; border: 0; border-radius: 6px; }
     button.option { background: #fff; color: #1a5fb4; border: 2px solid #1a5fb4; }
+    button.option:disabled { opacity: 0.45; }
+    button.option.chosen { background: #1a5fb4; color: #fff; opacity: 1; }
     .ok { color: #1a7f37; font-weight: bold; } .bad { color: #c01c28; font-weight: bold; } .muted { color: #555; }
   </style>
 </head>
@@ -53,8 +55,13 @@
     }
 
     // Comments: open or closed by the lecturer's mode. The security rules enforce it too.
+    let lastMode;
     onSnapshot(doc(db, "lessons", lesson), (snap) => {
       const l = snap.data() || {};
+      if (lastMode !== undefined && l.comment_mode !== lastMode) {
+        $("comment-status").textContent = "";  // an old "Comment sent" no longer applies
+      }
+      lastMode = l.comment_mode;
       const open = l.comment_mode === "during" || (l.comment_mode === "after" && l.closed === true);
       $("comment-form").hidden = !open;
       $("comment-closed").hidden = open;
@@ -86,22 +93,27 @@
       const key = "answered-" + lesson + "-" + p.id;
       box.innerHTML = "";
       const q = document.createElement("p"); q.innerHTML = "<b></b>"; q.firstChild.textContent = p.question; box.appendChild(q);
-      if (localStorage.getItem(key)) { box.insertAdjacentHTML("beforeend", "<p class='ok'>Your answer was sent ✓</p>"); return; }
+      const answered = localStorage.getItem(key);  // the index of the chosen option, once answered
       p.options.forEach((text, i) => {
         const b = document.createElement("button");
-        b.className = "option"; b.textContent = text;
+        b.className = "option" + (answered === String(i) ? " chosen" : "");
+        b.textContent = text;
+        b.disabled = answered !== null;
         b.onclick = async () => {
           box.querySelectorAll("button").forEach((x) => x.disabled = true);
+          b.classList.add("chosen");
           try {
             await addDoc(collection(db, "lessons", lesson, "polls", p.id, "answers"), { option: i, server_time: serverTimestamp() });
-            localStorage.setItem(key, "1");
+            localStorage.setItem(key, String(i));
             box.insertAdjacentHTML("beforeend", "<p class='ok'>Your answer was sent ✓</p>");
           } catch {
+            b.classList.remove("chosen");
             box.insertAdjacentHTML("beforeend", "<p class='bad'>The poll is closed.</p>");
           }
         };
         box.appendChild(b);
       });
+      if (answered !== null) box.insertAdjacentHTML("beforeend", "<p class='ok'>Your answer was sent ✓</p>");
     });
   </script>
 </body>

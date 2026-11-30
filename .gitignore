@@ -14,5 +14,8 @@ __pycache__/
 # Private notes for the defense, never commit
 private-notes/
 
+# Lecturer window settings (path of the last course list, local only)
+app/local_settings.json
+
 # Model weights (large, AGPL-3.0, downloaded on first use)
 *.pt
