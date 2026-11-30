@@ -113,6 +113,30 @@ def test_a_busy_comparison_still_writes_the_report_and_the_key(tmp_path):
     assert ReviewCache.next_to(links_file).requests_needed(links, "fake") == 1  # next run: the comparison only
 
 
+def test_a_busy_comparison_falls_back_but_reviews_never_do(tmp_path):
+    class BusyMain(FakeEngine):
+        model = "main"
+
+        def ask(self, prompt, text):
+            if "REVIEW OF" in text:
+                raise LlmUnavailable("busy in all 3 tries")
+            return super().ask(prompt, text)
+
+    class Fallback(FakeEngine):
+        model = "fallback"
+    zips = {"one": make_zip({"README.md": "A"}), "two": make_zip({"README.md": "B"})}
+    fallback = Fallback()
+    runner = ReviewRunner(BusyMain(), fetch=lambda o, r: zips[r], compare_fallback=fallback)
+    reviews = runner.run(["https://github.com/s/one", "https://github.com/s/two"])
+    assert len(fallback.asked) == 0  # the per-repo reviews stay on the main model (D38)
+    comparison = runner.compare_class(reviews)
+    assert len(fallback.asked) == 1 and runner.compare_model == "fallback"
+    md = save_report(reviews, comparison, "main", tmp_path / "links.txt", runner.compare_model)[0]
+    text = md.read_text(encoding="utf-8")
+    assert "Made by `fallback`" in text
+    assert text.index("| Repo B | 50.0") < text.index("| Repo A | 41.0")  # ranking from TOTAL lines only
+
+
 def test_saved_reviews_are_not_sent_again(tmp_path):
     links_file = tmp_path / "links.txt"
     links = ["https://github.com/s/one", "https://github.com/s/two", "https://github.com/s/three"]

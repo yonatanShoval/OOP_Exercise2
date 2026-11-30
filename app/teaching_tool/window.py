@@ -24,7 +24,7 @@ from .headcount import HeadCounter
 from .lesson import Lesson
 from .llm import GeminiLlmEngine
 from .review import REVIEW_MODEL, ReviewCache, ReviewRunner, label, read_links, save_report
-from .settings import load_last_course, save_last_course
+from .settings import load_last_course, load_last_dir, save_last_course, save_last_dir
 from .summarizer import FALLBACK_MODEL, MAIN_MODEL, Summarizer, read_transcript, save_summary
 from .xlsx_writer import XlsxSheetWriter
 
@@ -419,10 +419,12 @@ class LecturerWindow:
 
     def summarize_lesson(self):
         """Feature 4: a transcript file in, a summary next to it (FR-9.x). Sent only after confirmation (D42)."""
-        path = filedialog.askopenfilename(title="Lecture transcript", initialdir=PRIVATE_DIR,
+        path = filedialog.askopenfilename(title="Lecture transcript",
+                                          initialdir=load_last_dir("transcript") or PRIVATE_DIR,
                                           filetypes=[("Transcript", "*.txt *.vtt")])
         if not path:
             return
+        save_last_dir("transcript", path)  # the folder only
         try:
             text = read_transcript(path)
         except (OSError, UnicodeDecodeError) as e:
@@ -459,9 +461,11 @@ class LecturerWindow:
     def review_homework(self):
         """Feature 5, minimal: a file of public GitHub links in, one HTML report out (FR-10.x)."""
         path = filedialog.askopenfilename(title="Repository links (.txt, one per line, or .xlsx)",
-                                          initialdir=PRIVATE_DIR, filetypes=[("Links", "*.txt *.xlsx")])
+                                          initialdir=load_last_dir("links") or PRIVATE_DIR,
+                                          filetypes=[("Links", "*.txt *.xlsx")])
         if not path:
             return
+        save_last_dir("links", path)  # the folder only
         try:
             links = read_links(path)
         except (OSError, ValueError, UnicodeDecodeError) as e:
@@ -491,10 +495,11 @@ class LecturerWindow:
 
         def work():
             try:
-                runner = ReviewRunner(GeminiLlmEngine(REVIEW_MODEL, on_progress=progress), on_progress=progress)
+                runner = ReviewRunner(GeminiLlmEngine(REVIEW_MODEL, on_progress=progress), on_progress=progress,
+                                      compare_fallback=GeminiLlmEngine(FALLBACK_MODEL, on_progress=progress))
                 reviews = runner.run(links, cache)
                 comparison = runner.compare_class(reviews)
-                _, html_path, key_path = save_report(reviews, comparison, REVIEW_MODEL, path)
+                _, html_path, key_path = save_report(reviews, comparison, REVIEW_MODEL, path, runner.compare_model)
                 progress(f"Key (lecturer only, not for the projector): {key_path}")
                 self.events.put(("review_done", (html_path, sum(bool(r.text) for r in reviews), len(reviews))))
             except Exception as e:  # shown in the window, not lost in the thread

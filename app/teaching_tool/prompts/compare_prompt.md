@@ -2,10 +2,12 @@ Below are reviews of several student submissions for the same university assignm
 
 Use only what the reviews say. Do not add facts about the repositories.
 
+Do not give, repeat or change any score, total or rank: the report already has a ranking table, built from each review's own TOTAL line. Talk only about patterns in the class.
+
 Please answer in English, in this order:
 
-1. A ranking table, best first. Columns: Rank, Label, Total (from the review's TOTAL line), and one short reason.
-2. Where the class stands: what most submissions did well, and what most of them missed.
-3. For each submission: up to two things it could learn from a better-ranked submission, naming that label.
+1. What most submissions did well.
+2. What most submissions missed or did weakly.
+3. Good practices seen in only some submissions, that the others could adopt. You may name a label as an example.
 
-Keep the whole answer under 600 words. This comparison supports a human grader and does not replace one.
+Keep the whole answer under 500 words. This comparison supports a human grader and does not replace one.

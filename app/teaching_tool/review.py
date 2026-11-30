@@ -1,8 +1,11 @@
 """Homework review (component C16, ReviewRunner; FR-10.x, UC-13). Minimal version.
 
 Stage 1: one request per repository, with scores and a TOTAL line.
-Stage 2: one request with all the reviews, for the class ranking and comparison.
-The review stays on one model, so the comparison is fair (D38): no fallback model here.
+Stage 2: one request with all the reviews, for patterns in the class (no scores; the ranking
+table is built here, from each review's TOTAL line).
+The per-repository reviews stay on one model, so the scores are fair (D38): no fallback there.
+The class comparison changes no score (the ranking comes only from each review's TOTAL line),
+so after 3 busy tries it may use the fallback model, like the summary (D47). The report names it.
 A repository that fails (download, or 503 after 3 tries) is marked as failed, and the run
 goes on with the next one (UC-13). Free tier: 20 requests per day, so N repositories take N + 1.
 """
@@ -95,8 +98,10 @@ class ReviewCache:
 
 class ReviewRunner:
     def __init__(self, engine: LlmEngine, bundler: RepoBundler | None = None, fetch=download_repo,
-                 on_progress=None):
+                 on_progress=None, compare_fallback: LlmEngine | None = None):
         self.engine = engine
+        self.compare_fallback = compare_fallback  # for the class comparison only
+        self.compare_model = None  # the model that made the comparison, once it ran
         self.bundler = bundler or RepoBundler()
         self.fetch = fetch
         self.on_progress = on_progress or (lambda message: None)
@@ -137,7 +142,17 @@ class ReviewRunner:
         self.on_progress(f"Class comparison of {len(done)} reviews, asking {self.engine.model}…")
         text = "\n\n".join(f"===== REVIEW OF {r.label} =====\n{r.text}" for r in done)
         try:
-            return self.engine.ask(self.compare_prompt, text)
+            try:
+                answer = self.engine.ask(self.compare_prompt, text)
+                self.compare_model = self.engine.model
+            except LlmUnavailable:
+                if self.compare_fallback is None:
+                    raise
+                self.on_progress(f"{self.engine.model} stayed busy; the comparison tries "
+                                 f"{self.compare_fallback.model} (it changes no score)…")
+                answer = self.compare_fallback.ask(self.compare_prompt, text)
+                self.compare_model = self.compare_fallback.model
+            return answer
         except Exception as e:  # the reviews are still written; the comparison can run again later
             self.on_progress(f"Class comparison FAILED: {e}")
             return (f"**Class comparison failed ({'busy' if isinstance(e, LlmUnavailable) else e}). "
@@ -145,7 +160,7 @@ class ReviewRunner:
                     "so it needs only one request.**")
 
 
-def report_markdown(reviews: list[Review], comparison: str, model: str) -> str:
+def report_markdown(reviews: list[Review], comparison: str, model: str, compare_model: str | None = None) -> str:
     ranked = sorted(reviews, key=lambda r: (r.total() is None, -(r.total() or 0)))
     lines = [f"# Homework review", "",
              f"Model: `{model}` (Gemini API, free tier). This review supports a human grader and does not "
@@ -154,7 +169,11 @@ def report_markdown(reviews: list[Review], comparison: str, model: str) -> str:
     for r in ranked:
         lines.append(f"| {r.label} | {r.total() if r.total() is not None else '—'} | "
                      f"{'reviewed' if r.text else 'failed: ' + r.error} |")
-    lines += ["", "## Class comparison", "", comparison, ""]
+    lines += ["", "## Class comparison", ""]
+    if compare_model:
+        lines += [f"*Made by `{compare_model}`. It changes no score: the ranking above comes from each "
+                  "review's TOTAL line.*", ""]
+    lines += [comparison, ""]
     for r in reviews:
         lines += [f"## {r.label}", "", r.text or f"**Failed:** {r.error}", ""]
     return "\n".join(lines) + "\n"  # no links: this report is safe to show in class
@@ -166,10 +185,11 @@ def key_markdown(reviews: list[Review]) -> str:
     return "\n".join(lines + [f"| {r.label} | {r.link} |" for r in reviews]) + "\n"
 
 
-def save_report(reviews: list[Review], comparison: str, model: str, links_path) -> tuple[Path, Path, Path]:
+def save_report(reviews: list[Review], comparison: str, model: str, links_path,
+                compare_model: str | None = None) -> tuple[Path, Path, Path]:
     """Save next to the links file: <name>.review.md / .html (anonymous), and <name>.review.key.html."""
     p = Path(links_path)
-    md = report_markdown(reviews, comparison, model)
+    md = report_markdown(reviews, comparison, model, compare_model)
     md_path, html_path = p.with_name(p.stem + ".review.md"), p.with_name(p.stem + ".review.html")
     key_path = p.with_name(p.stem + ".review.key.html")
     md_path.write_text(md, encoding="utf-8")

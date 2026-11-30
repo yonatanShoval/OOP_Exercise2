@@ -3,7 +3,7 @@ import json
 
 import openpyxl
 
-from teaching_tool.settings import load_last_course, save_last_course
+from teaching_tool.settings import load_last_course, load_last_dir, save_last_course, save_last_dir
 from teaching_tool.xlsx_writer import MAX_WIDTH, XlsxSheetWriter
 
 
@@ -23,6 +23,24 @@ def test_no_settings_or_a_missing_list_gives_none(tmp_path):
     assert load_last_course(settings) is None
     settings.write_text("{broken", encoding="utf-8")
     assert load_last_course(settings) is None
+
+
+def test_last_folders_are_kept_beside_the_course_list(tmp_path):
+    settings = tmp_path / "local_settings.json"
+    course = tmp_path / "course.xlsx"
+    course.write_bytes(b"x")
+    transcripts = tmp_path / "zoom"
+    transcripts.mkdir()
+    assert load_last_dir("transcript", settings) is None
+    save_last_course(course, settings)
+    save_last_dir("transcript", transcripts / "lesson.vtt", settings)
+    save_last_dir("links", tmp_path / "repos.txt", settings)
+    assert load_last_course(settings) == course.resolve()  # not overwritten by the folders
+    assert load_last_dir("transcript", settings) == transcripts.resolve()
+    assert load_last_dir("links", settings) == tmp_path.resolve()
+    assert "lesson.vtt" not in settings.read_text(encoding="utf-8")  # the folder only
+    transcripts.rmdir()
+    assert load_last_dir("transcript", settings) is None  # a folder that is gone is ignored
 
 
 def test_columns_fit_the_longest_value_in_every_tab(tmp_path):
