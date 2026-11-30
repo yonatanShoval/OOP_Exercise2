@@ -4,3 +4,5 @@ qrcode==8.2
 pillow==13.0.0
 ultralytics==8.4.216
 pytest==9.2.0
+google-genai==3.6.1
+markdown==3.11.4

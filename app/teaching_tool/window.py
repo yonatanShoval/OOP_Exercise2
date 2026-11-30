@@ -22,7 +22,9 @@ from .polls import PollService, DEFAULT_DURATION_S
 from .course import Course
 from .headcount import HeadCounter
 from .lesson import Lesson
+from .llm import GeminiLlmEngine
 from .settings import load_last_course, save_last_course
+from .summarizer import FALLBACK_MODEL, MAIN_MODEL, Summarizer, read_transcript, save_summary
 from .xlsx_writer import XlsxSheetWriter
 
 CHECKIN_URL = "https://oop-exercise2.web.app/checkin.html"
@@ -86,6 +88,13 @@ class LecturerWindow:
                                                font=FONT, width=24, anchor="w")
         self.btn["close_comments"].pack(pady=(6, 3))
 
+        # After the lesson, no open lesson needed (feature 4).
+        tk.Label(buttons, text="After the lesson:", font=FONT, bg="white").pack(anchor="w", pady=(12, 0))
+        self.btn["summary"] = tk.Button(buttons, text="Summarize lesson", command=self.summarize_lesson,
+                                        font=FONT, width=24, anchor="w")
+        self.btn["summary"].pack(pady=3)
+        self.summarizing = False
+
         right = tk.Frame(self.root, bg="white")
         right.pack(side="left", fill="both", expand=True, padx=10, pady=10)
         self.course_label = tk.Label(right, text="Course list: none", font=FONT, bg="white", anchor="w")
@@ -123,6 +132,8 @@ class LecturerWindow:
         if self.counting:  # one count at a time; Close lesson waits too, so no photo is deleted mid-count
             self.btn["photos"]["state"] = self.btn["close"]["state"] = "disabled"
         self.btn["close_comments"]["state"] = "normal" if self.late_comments else "disabled"
+        if "summary" in self.btn:
+            self.btn["summary"]["state"] = "disabled" if self.summarizing else "normal"
         self.btn["checkin"]["text"] = "3. Stop check-in" if self.checkin_on else "3. Start check-in"
         self.show_counts()
 
@@ -164,6 +175,22 @@ class LecturerWindow:
                     self.log(f"COMMENT: {value['text']}")
                 elif kind == "answer":
                     self.show_poll(value)
+                elif kind == "llm_progress":
+                    self.log("  " + value)
+                elif kind == "summary_done":
+                    self.summarizing = False
+                    md_path, html_path, model = value
+                    self.log(f"Summary ready ({model}): {html_path}")
+                    self.log(f"  also as Markdown: {md_path}")
+                    self.update_buttons()
+                    try:
+                        os.startfile(html_path)
+                    except OSError as e:
+                        self.log(f"Could not open the summary automatically: {e}")
+                elif kind == "summary_failed":
+                    self.summarizing = False
+                    self.log(f"Summary failed: {value}")
+                    self.update_buttons()
                 elif kind == "error":
                     self.log(f"error: {value}")
                 self.show_counts()
@@ -362,6 +389,45 @@ class LecturerWindow:
             return
         self.attendance.decide(student.email, answer)
         self.log(f"DECISION: {student.email} → {'present' if answer else 'absent'}")
+
+    def summarize_lesson(self):
+        """Feature 4: a transcript file in, a summary next to it (FR-9.x). Sent only after confirmation (D42)."""
+        path = filedialog.askopenfilename(title="Lecture transcript", initialdir=PRIVATE_DIR,
+                                          filetypes=[("Transcript", "*.txt *.vtt")])
+        if not path:
+            return
+        try:
+            text = read_transcript(path)
+        except (OSError, UnicodeDecodeError) as e:
+            messagebox.showerror("Summarize lesson", f"Could not read the transcript:\n{e}")
+            return
+        if not text:
+            messagebox.showerror("Summarize lesson", "The transcript is empty.")
+            return
+        if not messagebox.askyesno(
+                "Send the transcript to Gemini?",
+                f"{Path(path).name}: {len(text):,} characters.\n\n"
+                f"It will be sent to the Gemini API (free tier), model {MAIN_MODEL}; "
+                f"if it stays busy, {FALLBACK_MODEL}.\n\n"
+                "On the free tier, Google uses the content to improve its products. The transcript may "
+                "hold names and voices of students.\n\nSend it?"):
+            self.log("Summary: not sent, at the lecturer's choice. The transcript stays on this computer.")
+            return
+        self.summarizing = True
+        self.update_buttons()
+        self.log(f"Summarizing {Path(path).name} in the background…")
+        progress = lambda message: self.events.put(("llm_progress", message))
+
+        def work():
+            try:
+                summarizer = Summarizer(GeminiLlmEngine(MAIN_MODEL, on_progress=progress),
+                                        GeminiLlmEngine(FALLBACK_MODEL, on_progress=progress))
+                summary = summarizer.summarize(text)
+                md_path, html_path = save_summary(summary, path)
+                self.events.put(("summary_done", (md_path, html_path, summary.model)))
+            except Exception as e:  # shown in the window, not lost in the thread
+                self.events.put(("summary_failed", e))
+        threading.Thread(target=work, daemon=True).start()
 
     def close_comments(self):
         """Close the late comments of the last lesson, and write all its comments to the sheet."""
