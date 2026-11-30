@@ -26,7 +26,8 @@ The design is in the SoW, SRS, use cases, components, diagrams and testing strat
 - **The review prompt holds the Ex1 criteria.** For another assignment, the lecturer edits the prompt file.
 - **Late comments:** in "only after the lesson" mode, the lecturer's window must stay open until "Close comments".
 - **Not built:** `ManualLlmEngine` (pasting into a free chat), a ranking sheet, a "Polls" tab in the sheet, and writing to Google Sheets from the app (tested only in the tools report).
-- **Not tested:** Android phones, a real classroom projector, and the fallback model's answers.
+- **Not tested:** Android phones, and a real classroom projector.
+- **The fallback model:** on 30/11 the class comparison ran on `gemini-3.6-flash`, after Hydrogen stayed busy, and it worked. The summary did not need its fallback that day.
 
 ## 3. Future work
 
