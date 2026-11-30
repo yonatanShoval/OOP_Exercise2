@@ -258,7 +258,7 @@ Each use case is a client story, written as "As a ... I want ... so that ...". I
 3. **The poll is already closed:** the answer is rejected, and the page says so.
 4. **No network:** the answer waits on the phone. If the poll closes before it arrives, it is rejected.
 
-**Outcome:** one answer from this phone, saved under the poll.
+**Outcome:** one answer from this phone, saved under the poll. The page blocks a second tap; this is not enforced by the server.
 
 ### UC-11: Close a poll and see the results
 

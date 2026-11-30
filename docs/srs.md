@@ -152,7 +152,7 @@ Each requirement has an ID. The use case column links it to the use cases docume
 | FR-8.2 | While the poll is open, the window shows a fixed QR code on the projector. The code opens the poll page. |
 | FR-8.3 | A phone that already has the lesson's page open shows the poll right away. |
 | FR-8.4 | The student chooses one option. The answer is saved with the poll and the server time, without the email. |
-| FR-8.5 | The phone remembers that it answered the poll, and does not let the same phone answer it again. This does not stop cheating, but it stops double votes by mistake, so the lecturer gets a reliable number. |
+| FR-8.5 | The phone remembers that it answered the poll, and the page blocks a second tap. This is not enforced by the server, because the answers are anonymous. It does not stop cheating, but it stops double votes by mistake, so the lecturer gets a reliable number. |
 | FR-8.6 | The poll closes when its time ends, or earlier if the lecturer closes it. After that, the database rejects new answers. |
 | FR-8.7 | When the poll closes, the window shows the number of answers for each option. |
 

@@ -560,7 +560,7 @@ sequenceDiagram
     Q-->>W: results 25 / 10 / 6
 ```
 
-**In plain words:** the lecturer types a question and options. `PollService` saves the poll with its closing time. The window shows a fixed code on the projector, for students whose page is not open. Phones that have the page open get the poll at once. Each phone answers once: it remembers that it answered. After the time ends, the poll is closed, the rules reject late answers, and the window shows the results.
+**In plain words:** the lecturer types a question and options. `PollService` saves the poll with its closing time. The window shows a fixed code on the projector, for students whose page is not open. Phones that have the page open get the poll at once. The page blocks a second tap on the same phone; this is not enforced by the server. After the time ends, the poll is closed, the rules reject late answers, and the window shows the results.
 
 **Example with numbers:** a poll opens at 10:00:00, with `duration_s = 120`. 38 phones already have the page open. 3 more students scan the fixed code. That makes 41 answers by 10:02:00. One student taps twice, and the phone blocks the second tap. An answer sent at 10:02:05 is rejected. Results: 25, 10, 6.
 

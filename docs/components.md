@@ -119,7 +119,7 @@ flowchart TB
 **In plain words:** comments and poll answers travel the same way: from the phone to the database, and from there through the gateway to Python. The security rules in the database are the guard. They reject a comment when comments are closed, and an answer when the poll is closed. Comments (C13) are shown to the lecturer as they arrive, and are written to the sheet at the end of the lesson. Polls (C14) also write to the database: they open and close the poll there.
 
 **Example with numbers:**
-- **A poll:** the lecturer opens a poll with 3 options and the default duration of 2 minutes. During the 2 minutes, 41 phones answer: 25 choose A, 10 choose B, and 6 choose C. One student taps twice, but the phone remembers that it already answered, and blocks the second tap. After 2 minutes, C14 closes the poll. A late answer, at 2:05, is rejected by the security rules. The window shows 25 / 10 / 6.
+- **A poll:** the lecturer opens a poll with 3 options and the default duration of 2 minutes. During the 2 minutes, 41 phones answer: 25 choose A, 10 choose B, and 6 choose C. One student taps twice, but the page blocks the second tap (this is not enforced by the server). After 2 minutes, C14 closes the poll. A late answer, at 2:05, is rejected by the security rules. The window shows 25 / 10 / 6.
 - **Comments:** the comments are set to "only after the lesson". During the lesson, the page tells the students that comments are closed. After the lesson, 7 comments arrive. At the lecturer's request, C13 gives them to C12, which writes 7 rows to the "Comments" tab, with no names.
 
 ### 3.3 Lecture summary and homework review

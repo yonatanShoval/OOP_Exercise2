@@ -12,7 +12,7 @@ The design is in the SoW, SRS, use cases, components, diagrams and testing strat
 | 1. Attendance: head count | YOLO26x at 1920 with a strict double-count rule, on the lecturer's computer; the photo is never uploaded by our system. | Within ±10% on all 5 class photos (worst +2.6%) |
 | 1. Attendance: mismatch, challenge, decision, sheet | Mismatch alert; the numbered photo on the projector only; students type their box number; the lecturer decides per email; a local `.xlsx` sheet that opens by itself. Closing the lesson deletes the codes, check-ins and challenge answers from the cloud. | iPhone; rules 9 of 9 for the challenge |
 | 2. Comments | Anonymous; open during the lesson, only after it, or closed; written to a "Comments" tab. | iPhone; rules as a client |
-| 3. Polls | Opened from the window with a duration; a fixed QR code; one answer per phone; closed by time. | iPhone |
+| 3. Polls | Opened from the window with a duration; a fixed QR code; the page blocks a second tap (not enforced by the server); closed by time. | iPhone |
 | 4. Lecture summary | A button: transcript (`.txt` or Zoom `.vtt`) in, confirmation, Gemini, `.md` and `.html` out. 3 tries on 503, then a fallback model. | Worked from the button (503, then success) |
 | 5. Homework review | A button: a file of GitHub links in; one review per repository, then patterns in the class; a lecturer report with names, and one copy per student without names. Saved reviews are not sent again. | 2 repositories reviewed (54/60 and 55/60) |
 
@@ -24,6 +24,7 @@ The design is in the SoW, SRS, use cases, components, diagrams and testing strat
 - **Gemini free tier:** the models are often busy (error 503), and there are only 20 requests per day per Google project. The review needs one request per repository plus one, so a class of 100 needs 101 requests, about 6 days. Saved reviews make a second run cheaper.
 - **LLM scores vary:** the same repository got 53 and then 54 out of 60 in two runs. The review supports a human grader and does not replace one.
 - **The review prompt holds the Ex1 criteria.** For another assignment, the lecturer edits the prompt file.
+- **One answer per phone is not enforced:** poll answers are anonymous, so the security rules cannot tell two answers from the same phone apart. Only the page blocks a second tap; a student who reloads the page or edits it can answer again. This stops double votes by mistake, not on purpose.
 - **Late comments:** in "only after the lesson" mode, the lecturer's window must stay open until "Close comments".
 - **Not built:** `ManualLlmEngine` (pasting into a free chat), a ranking sheet, a "Polls" tab in the sheet, and writing to Google Sheets from the app (tested only in the tools report).
 - **Not tested:** Android phones, and a real classroom projector.

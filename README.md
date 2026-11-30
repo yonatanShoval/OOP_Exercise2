@@ -40,6 +40,23 @@ The exact details of each feature (how check-in works, what the lecturer uploads
 - No personal information about students in the cloud, beyond the course email used to check in during the live demo. It is deleted from the cloud after the lesson, and the sheet with names stays only on the lecturer's computer.
 - Only features that can be shown working in a 10-minute live demo in class.
 
+## How to run
+
+1. Python 3.13 or newer (tested on 3.13 and 3.14). From the repository root, in a virtual environment:
+   ```
+   python -m venv .venv
+   .venv\Scripts\activate
+   pip install -r app/requirements.txt
+   ```
+2. Put the keys in `secrets/` at the repository root. This folder is blocked by `.gitignore`, and the keys are never committed:
+   - `secrets/serviceAccountKey.json`: the Firebase service-account key.
+   - `secrets/gemini_api_key.txt`: the Gemini API key, needed only for the summary and the review.
+
+   The keys are not in the repository. Without them, only the tests run (with fakes); the live demo runs on the author's computer.
+3. The lecturer's window: `python app/run_lecturer.py`
+4. The phone page: https://oop-exercise2.web.app
+5. The unit tests (no network, no key): `python -m pytest`
+
 ## Progress
 
 - [x] 1. Repository, problem and scope (this README)

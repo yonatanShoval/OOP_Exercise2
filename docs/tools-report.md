@@ -406,7 +406,7 @@ Test code: `tools-tests/06-transcription/python/transcribe.py`
 - But in the first 30 seconds Whisper wrote only "תודה רבה" ("thank you very much") and missed the opening. At the end it invented "תודה" four times over silence. This is a known problem of Whisper models on silence.
 - Conclusion: a Whisper transcript must be checked before it is trusted.
 
-### Summary through the Gemini API (not completed)
+### Summary through the Gemini API: first attempt on 25/11 (model busy)
 
 After the decision to make the summary automatic, we tried to send the same transcript to the Gemini API, with a summary request in Hebrew (`tools-tests/06-transcription/summary_prompt.md`). The request asks for the main points, the lecturer's decisions, and likely transcription errors, with nothing added. Only the lecturer speaks in this clip.
 
