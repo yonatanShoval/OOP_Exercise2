@@ -424,7 +424,7 @@ After the decision to make the summary automatic, we tried to send the same tran
 
 ### Summary through the Gemini API: done on 30/11
 
-On 30/11 the summary of the same clip worked twice. From the script: `gemini-4-hydrogen`, first try, 120.6 s, 2,708 tokens in, 1,155 out and 4,870 thinking; 398 words in Hebrew, with the three parts asked for. It also read "כהות" as Kahoot. From the app's **Summarize lesson** button: 503 on try 1, and try 2 succeeded after a 30 s wait; the `.html` summary opened by itself. The fallback model (`gemini-3.6-flash`) was not needed, so its answer is still untested.
+On 30/11 the summary of the same clip worked twice. From the script: `gemini-4-hydrogen`, first try, 120.6 s, 2,708 tokens in, 1,155 out and 4,870 thinking; 398 words in Hebrew, with the three parts asked for. It also read "כהות" as Kahoot. From the app's **Summarize lesson** button: 503 on try 1, and try 2 succeeded after a 30 s wait; the `.html` summary opened by itself. The summary did not need the fallback model (`gemini-3.6-flash`); that model did work for the review's class comparison (section 7).
 
 ### Problems and fixes
 
@@ -514,7 +514,7 @@ The same request and the same two bundles were sent to each model, once.
 
 ### Review from the app (30/11)
 
-The app's **Review homework** button reads each repository through the GitHub API: the file list, then only the text files. A zip was not used, because one repository was over 100 MB with its data sets. It packs each repository under an anonymous label, and sends one request per repository, then one request for patterns in the class. From the script: `gemini-4-hydrogen`, 503 on try 1, try 2 took 34.7 s (91,136 tokens in). From the button: in the first run, A got 53/60 and B failed (503 three times); in the second run, A got 54/60 and B 55/60, and the comparison failed (503 three times). Successful reviews are saved and not sent again, so the next run needs only the comparison. The reviews stay on Hydrogen, for fairness; only the comparison, which changes no score, may fall back to `gemini-3.6-flash`. The same repository got 53 and then 54, so LLM scores vary between runs.
+The app's **Review homework** button reads each repository through the GitHub API: the file list, then only the text files. A zip was not used, because one repository was over 100 MB with its data sets. It packs each repository under an anonymous label, and sends one request per repository, then one request for patterns in the class. From the script: `gemini-4-hydrogen`, 503 on try 1, try 2 took 34.7 s (91,136 tokens in). From the button: in the first run, A got 53/60 and B failed (503 three times); in the second run, A got 54/60 and B 55/60, and the comparison failed (503 three times). In a later run the same day, Hydrogen was still busy, and the comparison ran on the fallback `gemini-3.6-flash` and worked. Successful reviews are saved and not sent again, so the next run needs only the comparison. The reviews stay on Hydrogen, for fairness; only the comparison, which changes no score, may fall back to `gemini-3.6-flash`. The same repository got 53 and then 54, so LLM scores vary between runs.
 
 ### Problems and fixes
 

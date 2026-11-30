@@ -127,7 +127,7 @@ Once, before the demo, with invented data and three phones:
 6. **Comment and poll:** send a comment, and run a poll of 2 minutes.
 7. **Check:** the sheet has 10 rows with the right statuses, and a "Comments" tab.
 
-The Gemini features are not part of this live run (D46). The summary and the review are run before the lesson, on their own, and their saved results are checked: one summary file that names its model, and one report per link.
+The Gemini features are not part of this end-to-end run. In the demo they run live, in the background (D46, updated 30/11); a saved result from the same morning is the backup.
 
 ## 7. Acceptance tests (per use case)
 
@@ -150,8 +150,7 @@ Each use case passes when its happy path and every edge case behave as the use c
 ## 8. Demo checklist
 
 **Before the lesson:**
-- [ ] The summary of a recent lesson is ready. Its file names the model that made it.
-- [ ] The review of the chosen links is ready: one report per link, the ranking sheet, and the class comparison.
+- [ ] Backup results from the same morning are saved: a summary that names its model, and the review's lecturer report and student copies.
 - [ ] A backup run is recorded before the demo.
 - [ ] Both keys are in `secrets/`, and `git status` shows no secrets.
 - [ ] The real course list is loaded from the local `.xlsx` file. The demo must be real, in this class, so each student checks in with their own course email (D49).
@@ -168,7 +167,7 @@ Each use case passes when its happy path and every edge case behave as the use c
 **After the lesson:**
 - [ ] The lesson is closed, and its data is deleted from Firestore (FR-1.5). A read with the key confirms that no check-in is left.
 - [ ] A comment and a 2-minute poll.
-- [ ] The saved summary and review results are shown.
+- [ ] At the start, Summarize lesson and Review homework run in the background while attendance is shown. If Gemini stays busy, the log shows the retries, and the morning's results are shown instead, and we say so.
 
 ## 9. Requirements and their tests
 
