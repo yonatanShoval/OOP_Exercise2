@@ -53,7 +53,7 @@ flowchart TB
     PY -- "reads,<br/>saves" --> F
 ```
 
-**In plain words:** the phone gets the page from the cloud, and sends everything the student types to the database. It never talks to the lecturer's computer directly. The database pushes each new record to the Python logic on the lecturer's computer, in real time. The lecturer clicks buttons in the window, and the Python logic does the work: it reads the photos and the recordings from local files, writes the sheet, and sends texts to Gemini: the homework bundles, and the lesson transcript after the lecturer confirms.
+**In plain words:** the phone gets the page from the cloud, and sends everything the student types to the database. It never talks to the lecturer's computer directly. The database pushes each new record to the Python logic on the lecturer's computer, in real time. The lecturer clicks buttons in the window, and the Python logic does the work: it reads the photos and the transcripts from local files, writes the sheet, and sends texts to Gemini: the homework bundles, and the lesson transcript after the lecturer confirms.
 
 **Example with numbers:** 50 students check in during a lesson. That is 50 records that go from 50 phones to the database. The database pushes the 50 records to Python, one by one, about 3 to 4 seconds after each was sent (tools report, section 1). The class photo goes nowhere: Python reads it from a local file, and only the number, for example 30, is used later.
 
@@ -126,13 +126,13 @@ flowchart TB
 ```mermaid
 flowchart TB
     W["C6<br/>Window"]
-    T["C15<br/>Transcriber<br/>+ summary"]
-    REC[("Recording,<br/>transcript,<br/>summary")]
+    T["C15<br/>Summary"]
+    REC[("Transcript,<br/>summary")]
     GM["C5<br/>Gemini<br/>API"]
     R["C16<br/>Homework<br/>review"]
     GH["GitHub<br/>repos"]
-    REP[("Reports,<br/>ranking")]
-    W -- "recording,<br/>OK to send" --> T
+    REP[("Report,<br/>student<br/>copies")]
+    W -- "transcript,<br/>OK to send" --> T
     T -- "reads,<br/>saves" --> REC
     T -- "transcript,<br/>if OK" --> GM
     W -- "links<br/>file" --> R
@@ -141,18 +141,18 @@ flowchart TB
     R -- "saves" --> REP
 ```
 
-**In plain words:** these two features run after the lesson, and both start from the window. Both use Gemini through the same engine interface (`LlmEngine`), with the same manual backup.
-- **Summary (C15):** C15 turns the recording into text on the lecturer's computer. Before the transcript is sent, the window asks the lecturer to confirm, because the transcript may hold names and voices of students, and on the free tier Google uses the content. Only after "OK" does C15 send the transcript to Gemini and save the summary. If the lecturer does not confirm, the transcript stays on the computer.
-- **Review (C16):** C16 downloads each repository from GitHub, packs it, sends it to Gemini, and saves the reports. It never sends a name or a link, only "Repo A", "Repo B", and so on.
+**In plain words:** these two features run after the lesson, and both start from the window. Both use Gemini through the same engine interface (`LlmEngine`). The manual backup is future.
+- **Summary (C15):** the lecturer gives a ready transcript (e.g. from Zoom); transcribing in the app is future. Before the transcript is sent, the window asks the lecturer to confirm, because the transcript may hold names and voices of students, and on the free tier Google uses the content. Only after "OK" does C15 send the transcript to Gemini and save the summary. If the lecturer does not confirm, the transcript stays on the computer.
+- **Review (C16):** C16 downloads each repository from GitHub, packs it, sends it to Gemini, and saves the lecturer report and one copy per student. It never sends a name or a link, only "Repo A", "Repo B", and so on.
 
 **Example with numbers:**
-- **Summary:** a 90-minute recording. The measured speed was 66.5 seconds of work per minute of recording, so the transcript takes about 100 minutes. The window then asks: "Send the transcript to Gemini?" The lecturer clicks "OK", and the summary comes back in one request. The summary has its own Google project and key, with its own 20 requests per day, so a long review never blocks it. One summary per day is enough. The summary is ready about two hours after the lesson. If the lecturer clicks "No", nothing is sent, and the lecturer has the transcript only.
+- **Summary:** a 90-minute lesson with a Zoom transcript. The window asks: "Send the transcript to Gemini?" The lecturer clicks "OK", and the summary comes back in one request. If the main model is busy 3 times, the fallback model answers. If the lecturer clicks "No", nothing is sent. A separate Google project and key for the summary, with its own 20 requests per day, is future: for now it shares the review's key.
 - **Review:** a links file with 45 repositories. One request per repository takes about 22 seconds. The free quota is 20 requests per day:
   - Day 1: repositories 1–20.
   - Day 2: repositories 21–40.
   - Day 3: repositories 41–45, and then one request for the class comparison.
 
-  If one repository fails three times in a row, it is marked as failed, and the review goes on to the next one.
+  If one repository fails three times in a row, it is marked as failed, and the review goes on to the next one. Each run skips the reviews already saved, so day 2 sends only the missing ones.
 
 ## 4. Components on the phone
 
@@ -204,7 +204,7 @@ flowchart TB
 | | |
 |---|---|
 | **What it does** | It reviews a bundle, writes the class comparison, and summarizes a lesson transcript. |
-| **Talks to** | Only C15 and C16, through `LlmEngine`, with keys from `secrets/`. The main model is `gemini-4-hydrogen`, on the free tier: 20 requests per day. The summary alone has a fallback model, `gemini-3.6-flash`. The quota is per Google project, not per key. So the review and the summary use two separate projects, each with its own key and its own 20 requests per day. |
+| **Talks to** | Only C15 and C16, through `LlmEngine`, with the key from `secrets/`. The main model is `gemini-4-hydrogen`, on the free tier: 20 requests per day. The summary and the class comparison have a fallback model, `gemini-3.6-flash`; the review of each repository never switches. The quota is per Google project, not per key. A second project and key for the summary is future: for now both read one key. |
 | **Note** | On the free tier, Google uses the content to improve its products. Only public repositories are sent, under anonymous names. |
 | **Requirements** | FR-10.4, FR-10.9, NFR-11 |
 | **Tested base** | `tools-tests/07-homework-review/python/gemini_review.py` |
@@ -219,6 +219,7 @@ All of these are Python classes. The lecturer uses only C6.
 |---|---|
 | **What it does** | It is the only screen of the lecturer. It has buttons for every feature, shows the alerts and the results, and shows on the projector the rotating code, the fixed poll code and the challenge photo. It holds no logic of its own: it calls the other components. |
 | **Built with** | tkinter |
+| **Remembers** | In `local_settings.json` (blocked by `.gitignore`), paths only: the last course list, loaded on start, and the folders of the last transcript and links file. Never the content of a file. |
 | **Requirements** | NFR-2, and the display part of FR-2.1, FR-3.5, FR-4.2, FR-5.2, FR-5.5, FR-7.5, FR-8.2, FR-8.7 |
 | **Tested base** | `tools-tests/02-checkin/python/rotating_qr.py` (a tkinter window on the projector) |
 
@@ -303,9 +304,9 @@ All of these are Python classes. The lecturer uses only C6.
 
 | | |
 |---|---|
-| **What it does** | It transcribes a recording into a text file. Then the window (C6) asks the lecturer to confirm sending the transcript. Only after "OK" does the window call the summary part, which sends the transcript through `LlmEngine` and saves the summary next to the transcript. After "No", the summary part is not called, and nothing is sent. The summary logic does not know the window, so it can be tested on its own. If `gemini-4-hydrogen` fails three times, the summary switches to the fallback model `gemini-3.6-flash`, and records which model made it. The review (C16) never switches models. |
-| **Built with** | faster-whisper 1.2.1, model `large-v3-turbo`, int8, on the CPU. PyAV is pinned to 18.1.1. The summary uses the same `LlmEngine` as C16: Gemini, or the manual backup. |
-| **Where it runs** | On the lecturer's computer. The recording is never sent to the cloud. The transcript is sent only after the lecturer confirms. |
+| **What it does** | It reads a ready transcript (`.txt`, or `.vtt` from Zoom). The window (C6) asks the lecturer to confirm sending it. Only after "OK" does the window call `Summarizer`, which sends the transcript through `LlmEngine` and saves the summary next to the transcript (`.summary.md` and `.summary.html`). After "No", nothing is sent. `Summarizer` does not know the window, so it can be tested on its own. If `gemini-4-hydrogen` is busy three times, it uses the fallback model `gemini-3.6-flash`, and the summary names the model. |
+| **Future** | Transcribing a recording in the app. Transcription was tested in the tools report (faster-whisper 1.2.1, `large-v3-turbo`, int8, CPU); in the app, the lecturer gives a ready transcript (e.g. Zoom). |
+| **Where it runs** | On the lecturer's computer. The transcript is sent only after the lecturer confirms. |
 | **Requirements** | FR-9.1 to FR-9.7, NFR-6, NFR-9, NFR-11 |
 | **Tested base** | `tools-tests/06-transcription/python/transcribe.py`; `tools-tests/07-homework-review/python/gemini_review.py` (the same Gemini call) |
 
@@ -313,8 +314,8 @@ All of these are Python classes. The lecturer uses only C6.
 
 | | |
 |---|---|
-| **What it does** | It reads the links file, downloads each repository, and packs it into a bundle with an anonymous name (stage 0). It reviews each bundle and saves the report with a score for each criterion (stage 1). Then it writes the ranking sheet, and asks for the class comparison (stage 2). |
-| **Parts** | `RepoBundler` packs the repositories. `LlmEngine` is an interface with two implementations: `GeminiLlmEngine` (the main one; the model name is a parameter) and `ManualLlmEngine` (the backup, which writes the request to a file for an LLM chat). `ReviewRunner` runs the list. It tries each request at most three times, waiting 30 seconds and then 60 seconds between tries, marks a submission as failed after that, and stops when the daily quota runs out, to continue the next day with the same model. |
+| **What it does** | It reads the links file (`.txt`, or `.xlsx` with the students' names, which stay on the computer). It reads each repository from GitHub in memory, and packs it into one text with an anonymous name (stage 0). It reviews each text and saves the review, with a score for each criterion and a TOTAL line (stage 1). Then it asks for the class comparison, and saves the lecturer report with the ranking, and one copy per student in `student-copies/` (stage 2). |
+| **Parts** | `RepoFiles` reads a repository: the GitHub API first, a zip if that fails; nothing is written to disk or run. `RepoBundler` packs it. `LlmEngine` is the interface: `GeminiLlmEngine` (the model name is a parameter; at most three tries, waiting 30 s and then 60 s) and `ManualLlmEngine` (future). `ReviewRunner` runs the list, marks a failed repository and goes on. `ReviewCache` keeps the successful reviews, so a run on the next day sends only the missing ones. Each repository's review stays on one model; only the class comparison may use the fallback model, because it changes no score. |
 | **Who runs it** | The lecturer, on the whole course. A student can run stages 0 and 1 on their own repository, with their own key. |
 | **Requirements** | FR-10.1 to FR-10.11, NFR-7, NFR-11 |
 | **Tested base** | `tools-tests/07-homework-review/python/bundle_repo.py`, `gemini_review.py`, `review_prompt.md` |
@@ -340,7 +341,7 @@ All of these are Python classes. The lecturer uses only C6.
 - **One door to the database.** Only C8 talks to Firestore from Python. This keeps the other components testable with `FakeDatabase`.
 - **Two implementations behind one interface** where an outside service may fail or change:
   - `SheetWriter`: xlsx or Google Sheets.
-  - `LlmEngine`: Gemini or manual. Both the summary (C15) and the review (C16) use it.
+  - `LlmEngine`: Gemini or manual (manual is future). Both the summary (C15) and the review (C16) use it.
   - `Database`: Firestore or fake.
 - **Private data stays local.** The photos, the recordings and the real course list stay on the lecturer's computer.
-- **Secrets stay in `secrets/`.** The service account key and the two Gemini keys (one for the review, one for the summary) are read only by C8, C12, C15 and C16, and never enter git.
+- **Secrets stay in `secrets/`.** The service account key and the Gemini key (a second key for the summary is future) are read only by C8, C12, C15 and C16, and never enter git.

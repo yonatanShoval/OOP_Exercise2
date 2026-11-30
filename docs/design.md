@@ -19,6 +19,7 @@ A box is a class. Its top part is the name, the middle part is its data (fields)
 | Dashed line, empty triangle | **Interface realization** | "Implements": the class does what the interface promises, in its own way. | `GeminiLlmEngine` implements `LlmEngine`. |
 | Solid line, filled diamond | **Composition** | "Is made of": the part lives only inside the whole. If the whole is deleted, so are its parts. The diamond is on the side of the whole. | A `Lesson` is made of its `CheckIn`s. |
 | Solid line, open arrow | **Association** | "Uses" or "knows": one class calls or holds the other. The word on the line says how. | `CheckInService` uses `Database`. |
+| `<<future>>` in a box | **Future** | Designed, but not built in the app yet. | `Transcriber`, `ManualLlmEngine`. |
 
 The numbers at the ends of a line say how many: `1` is exactly one, and `*` is any number.
 
@@ -47,7 +48,7 @@ classDiagram
 
 ### 1.2 Sequence diagrams
 
-Each column is a participant: a person, a class, or an outside service. Time runs from top to bottom. A solid arrow is a call or a message, and a dashed arrow is an answer. A frame marked `alt` shows two possible paths, and a frame marked `loop` repeats. A yellow note explains a step.
+Each column is a participant: a person, a class, or an outside service. Time runs from top to bottom. A solid arrow is a call or a message, and a dashed arrow is an answer. A frame marked `alt` shows two possible paths, and a frame marked `loop` repeats. A yellow note explains a step. A note that starts with "future" is a step that is designed but not built yet.
 
 ## 2. Class diagrams
 
@@ -114,7 +115,7 @@ classDiagram
     }
     class Box {
         +number: int
-        +xywh: tuple
+        +xyxy: tuple
         +confidence: float
     }
     class HeadCounter {
@@ -133,10 +134,19 @@ classDiagram
         +details: str
     }
     class Challenge {
+        +db: Database
         +photo: Photo
-        +open()
+        +open(on_answer)
         +close()
-        +results() list~Mismatch~
+        +report(checked_in) ChallengeReport
+        +results(checked_in) list~Mismatch~
+    }
+    class ChallengeReport {
+        +shared_boxes: dict
+        +not_in_photo: list
+        +no_answer: list
+        +unchosen_boxes: list
+        +mismatches() list~Mismatch~
     }
     Photo "1" *-- "*" Box : has
     HeadCounter --> DoubleCountRule : uses
@@ -145,9 +155,10 @@ classDiagram
     AttendanceService "1" *-- "*" Mismatch : raises
     AttendanceService --> Challenge : starts
     Challenge --> Photo : shows
+    Challenge --> ChallengeReport : creates
 ```
 
-**In plain words:** `HeadCounter` runs the local model on a `Photo`, and fills it with `Box`es. Before that, `DoubleCountRule` merges two boxes of the same person. `AttendanceService` takes the highest count of the lesson's photos, compares it with the accepted check-ins, and raises `Mismatch`es. A `Challenge` shows one photo on the projector, collects the students' answers, and turns problems into more `Mismatch`es. `MismatchKind` has four values: a count gap, an unknown email, a box chosen twice, and "not in the photo".
+**In plain words:** `HeadCounter` runs the local model on a `Photo`, and fills it with `Box`es. Before that, `DoubleCountRule` merges two boxes of the same person. `AttendanceService` takes the highest count of the lesson's photos, compares it with the accepted check-ins, and raises `Mismatch`es. A `Challenge` shows one photo on the projector, collects the students' answers, and turns problems into more `Mismatch`es. It opens and closes the challenge through `Database` (the field `db`), and `report()` sorts the answers into a `ChallengeReport`, with the lists for the lecturer. `MismatchKind` has four values: a count gap, an unknown email, a box chosen twice, and "not in the photo".
 
 **Example with numbers:** 3 photos. The model finds 31, 30 and 29 boxes. The rule merges 1 pair in the first photo, which gives 30, 30 and 29. `lesson_count()` returns the highest, 30. With 50 accepted check-ins, `compare()` returns one `Mismatch` of the kind "count gap", with "50 checked in, 30 counted". After the challenge, `results()` returns 3 more of the kind "box chosen twice".
 
@@ -240,85 +251,91 @@ classDiagram
 classDiagram
     direction TB
     class Transcriber {
-        +model: str
-        +transcribe(recording) Transcript
-    }
-    class Transcript {
-        +path: str
-        +text: str
-    }
-    class Summarizer {
-        +summarize(t: Transcript) str
+        <<future>>
+        +transcribe(recording) str
     }
     class LecturerWindow {
         +confirm(question) bool
     }
+    class Summarizer {
+        +engine: LlmEngine
+        +fallback: LlmEngine
+        +summarize(transcript: str) Summary
+    }
+    class Summary {
+        +text: str
+        +model: str
+    }
     class LlmEngine {
         <<interface>>
+        +model: str
         +ask(prompt, text) str
     }
-    Transcriber --> Transcript : creates
+    LecturerWindow --> Transcriber : future
     LecturerWindow --> Summarizer : calls if OK
-    Summarizer --> Transcript : reads
-    Summarizer --> LlmEngine : sends
+    Summarizer --> LlmEngine : main, then fallback
+    Summarizer --> Summary : creates
 ```
 
-**In plain words:** `Transcriber` turns a recording into a `Transcript`, on the lecturer's computer. The window (`LecturerWindow`) asks the lecturer whether to send it. Only if the lecturer confirms does the window call `Summarizer`, which calls `LlmEngine.ask()`.
+**In plain words:** `Transcriber` is `<<future>>`. Transcription was tested in the tools report (faster-whisper); in the app, the lecturer gives a ready transcript (e.g. Zoom), as a `.txt` or `.vtt` file. The window (`LecturerWindow`) asks the lecturer whether to send it. Only if the lecturer confirms does the window call `Summarizer`. `Summarizer` asks the main engine; if the model stays busy after 3 tries, it asks the fallback engine. The `Summary` records which model made it.
 
-Look at the direction of the arrows: the window knows `Summarizer`, but `Summarizer` does not know the window. So the logic does not depend on the screen, and a unit test can call `Summarizer` directly, with no window at all. `Summarizer` also does not know whether the engine is Gemini or the manual backup: that is the point of the interface.
+Look at the direction of the arrows: the window knows `Summarizer`, but `Summarizer` does not know the window. So the logic does not depend on the screen, and a unit test can call `Summarizer` directly, with no window at all. `Summarizer` also does not know whether the engine is Gemini or a test fake: that is the point of the interface.
 
-**Example with numbers:** a recording of 90 minutes. At 66.5 seconds of work per minute of recording, `transcribe()` takes about 100 minutes. Then `confirm()` returns `True`, the window calls `summarize()`, and `ask()` uses 1 request from the summary project's 20 per day, leaving 19. If `confirm()` had returned `False`, the window would not call `Summarizer` at all, and the count would stay at 20.
+**Example with numbers:** a Zoom transcript of a 90-minute lesson. `confirm()` returns `True`, the window calls `summarize()`, and `ask()` uses 1 of the 20 requests per day, leaving 19. If `gemini-4-hydrogen` is busy 3 times, `gemini-3.6-flash` answers, and `Summary.model` is `"gemini-3.6-flash"`. If `confirm()` had returned `False`, nothing would be sent.
 
 ### 2.6 Homework review
 
 ```mermaid
 classDiagram
     direction TB
+    class RepoFiles {
+        +entries: list
+        +read(name) bytes
+    }
     class RepoBundler {
         +budget: int = 150000
-        +bundle(link, name) Bundle
-    }
-    class Bundle {
-        +name: str
-        +text: str
-        +left_out: list~str~
+        +bundle(files: RepoFiles, label) str
     }
     class ReviewRunner {
-        +max_tries: int = 3
-        +run(links)
+        +engine: LlmEngine
+        +compare_fallback: LlmEngine
+        +run(links, cache) list~Review~
         +compare_class(reviews) str
     }
     class Review {
-        +name: str
-        +scores: dict
-        +report_md: str
-        +failed: bool
+        +label: str
+        +link: str
+        +text: str
+        +error: str
+        +total() float
+    }
+    class ReviewCache {
+        +get(link, label, model) str
+        +put(link, label, model, text)
     }
     class LlmEngine {
         <<interface>>
         +ask(prompt, text) str
     }
-    class SheetWriter {
-        <<interface>>
-    }
     ReviewRunner --> RepoBundler : packs
-    RepoBundler --> Bundle : creates
+    RepoBundler --> RepoFiles : reads
+    ReviewRunner --> ReviewCache : skips saved
     ReviewRunner --> LlmEngine : asks
     ReviewRunner "1" *-- "*" Review : collects
-    ReviewRunner --> SheetWriter : writes ranking
 ```
 
 **In plain words:** `ReviewRunner` goes over the links. For each link:
-1. `RepoBundler` packs the repository into a `Bundle` with an anonymous name.
-2. `ReviewRunner` sends the bundle to `LlmEngine`, and keeps the answer as a `Review`, with a score for each criterion.
+1. It reads the repository from GitHub into `RepoFiles`, in memory: the GitHub API first, a zip if that fails. Nothing is written to disk or run.
+2. `RepoBundler` packs it into one text, under an anonymous label, such as "Repo A".
+3. `ReviewRunner` sends the text to `LlmEngine`, and keeps the answer as a `Review`. `total()` reads the score from its TOTAL line.
 
-Then it writes the ranking through `SheetWriter`, and asks for the class comparison. If a request fails 3 times, the `Review` is marked `failed`, and the runner goes on.
+A review saved in `ReviewCache` (same link, label and model) is not sent again. If a repository fails, its `Review` keeps the `error`, and the runner goes on. Then `compare_class()` asks for the patterns in the class. Only this request may switch to the fallback model, because it changes no score. At the end, `save_report()` writes the lecturer report, with the students' names from the links file, and one copy per student in `student-copies/`. The names never go to Gemini.
 
-**Example with numbers:** 45 links. Day 1: 20 requests, so reviews 1–20. One of them, Repo G, fails 3 times in a row and is marked `failed = True`. Days 2 and 3 cover the rest. Then `compare_class()` sends one request with a short summary of each of the 44 good reviews.
+**Example with numbers:** 45 links. Day 1: 20 reviews are saved in the cache, and the rest fail over the daily quota. Days 2 and 3: the lecturer runs the same links file again, and only the missing reviews are sent. In the end, 1 repository still failed. `compare_class()` sends one request with the 44 good reviews.
 
 ### 2.7 The three interfaces
 
-Each interface has two implementations. The other classes see only the interface, so an implementation can be replaced without changing them.
+Each interface has two implementations (`ManualLlmEngine` is still future). The other classes see only the interface, so an implementation can be replaced without changing them.
 
 **Storage: `Database` and `SheetWriter`**
 
@@ -327,9 +344,13 @@ classDiagram
     direction TB
     class Database {
         <<interface>>
-        +add(path, data)
-        +listen(path, callback)
+        +add(collection, data) str
+        +set(path, data)
+        +set_stamped(path, data)
         +get(path) dict
+        +list(collection) list
+        +listen(collection, callback)
+        +delete_collection(collection) int
     }
     class FirestoreDatabase {
         +key_file: str
@@ -372,6 +393,7 @@ classDiagram
         +key_file: str
     }
     class ManualLlmEngine {
+        <<future>>
         +out_dir: str
     }
     class ReviewRunner
@@ -382,9 +404,9 @@ classDiagram
     Summarizer --> LlmEngine : summarizes
 ```
 
-**In plain words:** `LlmEngine` has one method: send a prompt and a text, and get an answer. `GeminiLlmEngine` sends them to the Gemini API, with the model name and the key file as parameters. `ManualLlmEngine` writes the request to a file, and waits for the lecturer to paste back the answer from an LLM chat. Both the review and the summary use the interface, each with its own key file, because each has its own Google project.
+**In plain words:** `LlmEngine` has one method: send a prompt and a text, and get an answer. `GeminiLlmEngine` sends them to the Gemini API, with the model name and the key file as parameters. While the model is busy, it tries at most 3 times, waiting 30 s and then 60 s. `ManualLlmEngine` is `<<future>>`: it would write the request to a file, and wait for the lecturer to paste back the answer from an LLM chat. The review and the summary both use the interface. For now, both read the same key file. A separate key and Google project for the summary is future.
 
-**Example with numbers:** the review runs with `GeminiLlmEngine(model="gemini-4-hydrogen", key_file="secrets/...")`. On a day when the API is not available, the lecturer starts it with `ManualLlmEngine` instead. `ReviewRunner` and `Summarizer` stay exactly the same: 0 lines of their code change.
+**Example with numbers:** the review runs with `GeminiLlmEngine(model="gemini-4-hydrogen")`. A unit test gives `ReviewRunner` and `Summarizer` a fake engine instead, with no network and no key. Their code stays exactly the same: 0 lines change.
 
 ## 3. Sequence diagrams
 
@@ -547,35 +569,41 @@ sequenceDiagram
 sequenceDiagram
     actor L as Lecturer
     participant W as Window
-    participant T as Transcriber
     participant Su as Summarizer
     participant E as GeminiLlmEngine
+    participant F as Fallback engine
     participant G as Gemini API
-    L->>W: choose recording
-    W->>T: transcribe(recording)
-    T-->>W: transcript ready
+    Note over L,W: future: transcribe a recording here.<br/>Now: a ready transcript (e.g. Zoom)
+    L->>W: choose transcript (.txt / .vtt)
     W->>L: "Send to Gemini?"
     alt lecturer clicks OK
         W->>Su: summarize(transcript)
-        loop at most 3 tries, wait 30 s then 60 s
-            Su->>E: ask(prompt, transcript)
-            E->>G: request
+        Su->>E: ask(prompt, transcript)
+        E->>G: request, at most 3 tries,<br/>wait 30 s then 60 s
+        alt answer
             G-->>E: summary
+            E-->>Su: summary
+        else busy 3 times
+            E-->>Su: LlmUnavailable
+            Su->>F: ask(prompt, transcript)
+            F->>G: request (gemini-3.6-flash)
+            G-->>F: summary
+            F-->>Su: summary
         end
-        E-->>Su: summary
-        Su-->>W: summary saved
+        Su-->>W: Summary(text, model)
+        Note over W: saved as .summary.md and .html
     else lecturer clicks No
         Note over W: Summarizer is not called,<br/>nothing is sent
     end
 ```
 
-**In plain words:** the transcriber makes a transcript on the computer. Then the window asks the lecturer whether to send it:
-- **OK:** the window calls `Summarizer`, the transcript goes to Gemini with up to 3 tries if the model is busy, and the summary is saved.
+**In plain words:** the lecturer chooses a ready transcript. Transcribing a recording in the app is future (see 2.5). Then the window asks the lecturer whether to send it:
+- **OK:** the window calls `Summarizer`. `GeminiLlmEngine` tries the main model at most 3 times. If the model stays busy, `Summarizer` asks the fallback engine. The summary is saved next to the transcript, with the model's name.
 - **No:** the window does not call `Summarizer` at all, and nothing leaves the computer.
 
 The question is asked by the window, not by `Summarizer`. So `Summarizer` is pure logic, with no screen, and can be tested on its own.
 
-**Example with numbers:** a 90-minute recording takes about 100 minutes to transcribe. The lecturer clicks OK. The first try gets an error 503, and the second try succeeds, so 2 of the 3 tries were used. If all 3 had failed, the window would say that the summary failed, and the transcript would stay.
+**Example with numbers:** a Zoom transcript. The lecturer clicks OK. `gemini-4-hydrogen` returns error 503 three times, with waits of 30 s and 60 s, so `gemini-3.6-flash` answers, and the summary file names it. If the fallback had failed too, the window would say that the summary failed, and the transcript would stay.
 
 ### 3.6 Homework review
 
@@ -587,26 +615,32 @@ sequenceDiagram
     participant B as RepoBundler
     participant E as GeminiLlmEngine
     participant G as Gemini API
-    participant X as SheetWriter
-    L->>W: choose links file
-    W->>R: run(links)
-    loop each link, until quota ends
-        R->>B: bundle(link, "Repo A")
-        B-->>R: bundle
-        R->>E: ask(prompt, bundle)
+    participant F as Fallback engine
+    L->>W: choose links file (.txt / .xlsx)
+    W->>R: run(links, cache)
+    loop each link not in the cache
+        R->>R: read repo from GitHub
+        R->>B: bundle(files, "Repo A")
+        B-->>R: text
+        R->>E: ask(prompt, text)
         E->>G: request, at most 3 tries,<br/>wait 30 s then 60 s
         G-->>E: review
-        E-->>R: review + scores
+        E-->>R: review with TOTAL
     end
-    R->>X: ranking by score
-    R->>E: ask(comparison, summaries)
-    E-->>R: class comparison
-    R-->>W: reports ready
+    R->>E: ask(comparison, reviews)
+    alt answer
+        E-->>R: class comparison
+    else busy 3 times
+        R->>F: ask(comparison, reviews)
+        F-->>R: class comparison
+    end
+    R-->>W: reviews, comparison
+    Note over W: save_report: lecturer report<br/>+ student-copies/
 ```
 
-**In plain words:** the runner goes over the links. For each one, it packs the repository under an anonymous name, sends it to Gemini with up to 3 tries, and keeps the review. When the daily quota ends, it stops, and continues the next day with the same model. After all the links, it writes the ranking sheet, and sends one more request for the class comparison.
+**In plain words:** the runner goes over the links. For each one that is not in the cache, it reads the repository from GitHub, packs it under an anonymous name, sends it to Gemini with up to 3 tries, and keeps the review. Requests over the daily quota fail and are marked failed. The next day, the lecturer runs the same links file again, and the saved reviews are not sent again. Then the runner asks for the class comparison: only this request may use the fallback model, because it changes no score. The window saves the lecturer report and one copy per student.
 
 **Example with numbers:**
 - **Day 1:** 20 links are reviewed, about 22 seconds each, so about 7 minutes.
-- **Days 2 and 3:** the other 25 links.
-- **The end:** one ranking sheet with 45 rows. 1 is marked failed, and 44 have scores. Then 1 more request for the comparison.
+- **Days 2 and 3:** the same file runs again, and only the other 25 links are sent.
+- **The end:** a lecturer report with a ranking of 45 rows. 1 is marked failed, and 44 have scores. 1 more request for the comparison, and 44 student copies.
