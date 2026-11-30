@@ -51,9 +51,9 @@ The exact details of each feature (how check-in works, what the lecturer uploads
 - [x] 7. Main software components: [docs/components.md](docs/components.md)
 - [x] 8. Class diagrams and sequence diagrams: [docs/design.md](docs/design.md)
 - [x] 9. Testing strategy: [docs/testing.md](docs/testing.md)
-- [ ] 10. Demo web app
+- [x] 10. Demo web app: [app/](app/) (lecturer window: `python app/run_lecturer.py`; phone page: https://oop-exercise2.web.app)
 - [ ] 11. Demo in class
-- [ ] 12. Summary of results
+- [x] 12. Summary of results: [docs/conclusion.md](docs/conclusion.md)
 
 ## License
 

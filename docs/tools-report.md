@@ -422,6 +422,10 @@ After the decision to make the summary automatic, we tried to send the same tran
   - For the summary, which compares no students, a fallback model is allowed after three failed tries: `gemini-3.6-flash`. Its free-tier limits are 5 requests per minute, about 250K tokens per minute, and 20 requests per day (section 7). It has not been tried yet. The review stays on one model, for fairness.
 - **Next:** the test will be tried again on the morning of 26/11.
 
+### Summary through the Gemini API: done on 30/11
+
+On 30/11 the summary of the same clip worked twice. From the script: `gemini-4-hydrogen`, first try, 120.6 s, 2,708 tokens in, 1,155 out and 4,870 thinking; 398 words in Hebrew, with the three parts asked for. It also read "כהות" as Kahoot. From the app's **Summarize lesson** button: 503 on try 1, and try 2 succeeded after a 30 s wait; the `.html` summary opened by itself. The fallback model (`gemini-3.6-flash`) was not needed, so its answer is still untested.
+
 ### Problems and fixes
 
 - **Version clash:** the first run failed with `TypeError: open() got an unexpected keyword argument 'metadata_errors'`. faster-whisper 1.2.1 passes this argument to PyAV, and PyAV 19.0.0 removed it ("Remove the `metadata_encoding` and `metadata_errors` arguments to av.open"). faster-whisper only asks for `av>=11`, so pip installed PyAV 19. **Fix:** pin `av==18.1.1` in `requirements.txt`.
@@ -507,6 +511,10 @@ The same request and the same two bundles were sent to each model, once.
 **What the limits mean:** one repository is about 45,000 tokens.
 - **Hydrogen:** 20 requests per day, so 20 submissions per day. A hundred submissions take about five days.
 - **Flash Lite:** a hundred submissions would fit in one day.
+
+### Review from the app (30/11)
+
+The app's **Review homework** button reads each repository through the GitHub API: the file list, then only the text files. A zip was not used, because one repository was over 100 MB with its data sets. It packs each repository under an anonymous label, and sends one request per repository, then one request for patterns in the class. From the script: `gemini-4-hydrogen`, 503 on try 1, try 2 took 34.7 s (91,136 tokens in). From the button: in the first run, A got 53/60 and B failed (503 three times); in the second run, A got 54/60 and B 55/60, and the comparison failed (503 three times). Successful reviews are saved and not sent again, so the next run needs only the comparison. The reviews stay on Hydrogen, for fairness; only the comparison, which changes no score, may fall back to `gemini-3.6-flash`. The same repository got 53 and then 54, so LLM scores vary between runs.
 
 ### Problems and fixes
 

@@ -132,14 +132,13 @@ The review supports a human grader and does not replace one.
 
 ## 8. Schedule
 
-The submission date is Monday 30/11/2026. It was moved from 25/11. Our target is to finish everything by Friday 27/11.
+The submission date is Monday 30/11/2026. It was moved from 25/11.
 
 | Date | Work |
 |---|---|
-| Done | 1. README<br>3. Tools report |
-| Wed 25/11 | 4. SoW<br>5. SRS<br>6. Use cases |
-| Thu 26/11 | 7. Main software components<br>8. Class and sequence diagrams<br>9. Testing strategy<br>The start of 10. Demo system |
-| Fri 27/11 | The end of 10. Demo system<br>12. Summary of results<br>2. Submit the repository form |
+| 16–23/11 | 1. README<br>3. Tools report |
+| Wed 25/11 | 4. SoW<br>5. SRS<br>6. Use cases<br>7. Main software components<br>8. Class and sequence diagrams<br>9. Testing strategy<br>The start of 10. Demo system |
+| Mon 30/11 | The end of 10. Demo system<br>12. Summary of results<br>2. Submit the repository form |
 | In class | 11. Live demo |
 
 ## 9. Acceptance criteria
@@ -154,7 +153,7 @@ The work is done when all of the following are true:
    - a challenge,
    - the lecturer's decision,
    - the spreadsheet.
-3. Features 2–5 are each shown working at least once in the demo. Features that run only on the computer and in Firebase are shown live. Features that depend on Gemini (the summary and the homework review) are not run live in class, because the free tier can be busy (error 503) for minutes at a time: they are run before the lesson, and the saved results are shown in class. A recorded run, linked from the README, is the backup.
+3. Features 2–5 are each shown working at least once in the demo. Features that run only on the computer and in Firebase are shown live. Features that depend on Gemini (the summary and the homework review) are not run live in class, because the free tier can be busy (error 503) for minutes at a time: they are run before the lesson, and the saved results are shown in class. A backup run will be recorded before the demo.
 4. No secret key, class photo, recording or real student data is in the repository.
 5. Every requirement in the SRS links to a use case and to a test.
 

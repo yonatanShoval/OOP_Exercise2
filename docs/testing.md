@@ -152,7 +152,7 @@ Each use case passes when its happy path and every edge case behave as the use c
 **Before the lesson:**
 - [ ] The summary of a recent lesson is ready. Its file names the model that made it.
 - [ ] The review of the chosen links is ready: one report per link, the ranking sheet, and the class comparison.
-- [ ] The recorded backup run is linked from the README.
+- [ ] A backup run is recorded before the demo.
 - [ ] Both keys are in `secrets/`, and `git status` shows no secrets.
 - [ ] The real course list is loaded from the local `.xlsx` file. The demo must be real, in this class, so each student checks in with their own course email (D49).
 - [ ] The deployed security rules block phones from reading check-ins.
