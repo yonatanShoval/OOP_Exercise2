@@ -19,7 +19,7 @@ A box is a class. Its top part is the name, the middle part is its data (fields)
 | Dashed line, empty triangle | **Interface realization** | "Implements": the class does what the interface promises, in its own way. | `GeminiLlmEngine` implements `LlmEngine`. |
 | Solid line, filled diamond | **Composition** | "Is made of": the part lives only inside the whole. If the whole is deleted, so are its parts. The diamond is on the side of the whole. | A `Lesson` is made of its `CheckIn`s. |
 | Solid line, open arrow | **Association** | "Uses" or "knows": one class calls or holds the other. The word on the line says how. | `CheckInService` uses `Database`. |
-| `<<future>>` in a box | **Future** | Designed, but not built in the app yet. | `Transcriber`, `ManualLlmEngine`. |
+| `<<future>>` in a box | **Future** | Designed, but not built in the app yet. | `Transcriber`, `ManualLlmEngine`, `GoogleSheetWriter`. |
 
 The numbers at the ends of a line say how many: `1` is exactly one, and `*` is any number.
 
@@ -335,7 +335,7 @@ A review saved in `ReviewCache` (same link, label and model) is not sent again. 
 
 ### 2.7 The three interfaces
 
-Each interface has two implementations (`ManualLlmEngine` is still future). The other classes see only the interface, so an implementation can be replaced without changing them.
+Each interface has two implementations (`GoogleSheetWriter` and `ManualLlmEngine` are still future). The other classes see only the interface, so an implementation can be replaced without changing them.
 
 **Storage: `Database` and `SheetWriter`**
 
@@ -367,6 +367,7 @@ classDiagram
         +path: str
     }
     class GoogleSheetWriter {
+        <<future>>
         +sheet_url: str
     }
     Database <|.. FirestoreDatabase : real
@@ -375,7 +376,7 @@ classDiagram
     SheetWriter <|.. GoogleSheetWriter : online
 ```
 
-**In plain words:** `Database` is the only way to reach the data. In the sequence diagrams, the object behind this interface appears as `DatabaseGateway` (component C8), so that it is not confused with Firestore itself: Firestore is the database in the cloud, and the gateway is the Python door to it. The real implementation uses Firestore with the service account key. The fake one keeps everything in a Python dictionary in memory, so the unit tests need no network and no key. `SheetWriter` writes the same rows either to a local `.xlsx` file or to a Google Sheet.
+**In plain words:** `Database` is the only way to reach the data. In the sequence diagrams, the object behind this interface appears as `DatabaseGateway` (component C8), so that it is not confused with Firestore itself: Firestore is the database in the cloud, and the gateway is the Python door to it. The real implementation uses Firestore with the service account key. The fake one keeps everything in a Python dictionary in memory, so the unit tests need no network and no key. `SheetWriter` writes the rows to a local `.xlsx` file. `GoogleSheetWriter` is `<<future>>`: writing to a Google Sheet was tested only in the tools report.
 
 **Example with numbers:** a unit test of `CheckInService` gives it a `FakeDatabase` with 3 check-ins: one fresh, one 100 seconds old, and one with an unknown email. The test expects 1 accepted, 1 rejected and 1 mismatch, and runs in well under a second, with no internet. In class, the same `CheckInService` gets a `FirestoreDatabase` instead, and its code does not change.
 

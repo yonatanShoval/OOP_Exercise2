@@ -130,7 +130,7 @@ Each requirement has an ID. The use case column links it to the use cases docume
 |---|---|
 | FR-6.1 | For every open mismatch, the lecturer marks each student involved as present or absent. Rare edge cases are always left to the lecturer. |
 | FR-6.2 | The system writes the attendance to a spreadsheet: one row per student, with the name, email and group, and one column per lesson with the status. |
-| FR-6.3 | The spreadsheet can be an offline `.xlsx` file on the lecturer's computer (openpyxl), or an online Google Sheet (gspread). After the `.xlsx` file is written, it opens in Excel automatically. |
+| FR-6.3 | The spreadsheet can be an offline `.xlsx` file on the lecturer's computer (openpyxl), or an online Google Sheet (gspread). After the `.xlsx` file is written, it opens in Excel automatically. The app meets this requirement with the local `.xlsx`; writing to Google Sheets is future (tested only in the tools report). |
 | FR-6.4 | Only invented data is written to Google Sheets. A sheet with real names is kept only as an `.xlsx` file on the lecturer's computer, also in the demo. |
 
 ### 3.7 Comments and suggestions (UC-7, UC-8)

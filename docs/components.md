@@ -23,6 +23,7 @@ The diagrams in this document are **component diagrams**. They show which parts 
 | A large frame with a title | The place where the components inside it run: the phone, the cloud, or the lecturer's computer. |
 | A solid arrow with a label | One component sends data to another, or calls it. The label says what passes. The arrow points in the direction the data goes. |
 | A double arrow | Data goes both ways. |
+| "(future)" on a label | Designed, but not built in the app yet. |
 
 Each diagram has at most eight components. Under each one there is a short explanation in plain words, and an example with numbers.
 
@@ -48,12 +49,12 @@ flowchart TB
     P -- "sends<br/>data" --> DB
     DB -- "pushes<br/>changes" --> PY
     W -- "clicks" --> PY
-    PY -- "writes<br/>sheet" --> GS
+    PY -- "writes sheet<br/>(future)" --> GS
     PY -- "sends<br/>texts" --> GM
     PY -- "reads,<br/>saves" --> F
 ```
 
-**In plain words:** the phone gets the page from the cloud, and sends everything the student types to the database. It never talks to the lecturer's computer directly. The database pushes each new record to the Python logic on the lecturer's computer, in real time. The lecturer clicks buttons in the window, and the Python logic does the work: it reads the photos and the transcripts from local files, writes the sheet, and sends texts to Gemini: the homework bundles, and the lesson transcript after the lecturer confirms.
+**In plain words:** the phone gets the page from the cloud, and sends everything the student types to the database. It never talks to the lecturer's computer directly. The database pushes each new record to the Python logic on the lecturer's computer, in real time. The lecturer clicks buttons in the window, and the Python logic does the work: it reads the photos and the transcripts from local files, writes the sheet (for now a local `.xlsx`; the Google Sheet is future), and sends texts to Gemini: the homework bundles, and the lesson transcript after the lecturer confirms.
 
 **Example with numbers:** 50 students check in during a lesson. That is 50 records that go from 50 phones to the database. The database pushes the 50 records to Python, one by one, about 3 to 4 seconds after each was sent (tools report, section 1). The class photo goes nowhere: Python reads it from a local file, and only the number, for example 30, is used later.
 
@@ -194,7 +195,7 @@ flowchart TB
 
 | | |
 |---|---|
-| **What it does** | It holds the online attendance sheet. |
+| **What it does** | It holds the online attendance sheet. **Future:** tested only in the tools report; the app writes a local `.xlsx` for now. |
 | **Talks to** | Only C12, as the service account, and only to a sheet shared with it. |
 | **Requirements** | FR-6.3, FR-6.4 |
 | **Tested base** | `tools-tests/04-spreadsheet/python/write_google_sheet.py` |
@@ -279,7 +280,7 @@ All of these are Python classes. The lecturer uses only C6.
 | | |
 |---|---|
 | **What it does** | It writes the attendance, one row per student and one column per lesson, and the "Comments" tab. |
-| **Implementations** | It has one interface, `SheetWriter`, with two implementations. `XlsxSheetWriter` writes a local file with openpyxl and works with no network. `GoogleSheetWriter` writes to C4 with gspread, as the service account. |
+| **Implementations** | It has one interface, `SheetWriter`, with two implementations. `XlsxSheetWriter` writes a local file with openpyxl and works with no network. `GoogleSheetWriter` is future: it would write to C4 with gspread, as the service account. It was tested only in the tools report. |
 | **Requirements** | FR-6.2 to FR-6.4, FR-7.6 |
 | **Tested base** | `tools-tests/04-spreadsheet/python/make_xlsx.py`, `write_google_sheet.py` |
 
@@ -340,7 +341,7 @@ All of these are Python classes. The lecturer uses only C6.
 - **Logic only in Python.** The phone page shows and sends, and nothing more (D11).
 - **One door to the database.** Only C8 talks to Firestore from Python. This keeps the other components testable with `FakeDatabase`.
 - **Two implementations behind one interface** where an outside service may fail or change:
-  - `SheetWriter`: xlsx or Google Sheets.
+  - `SheetWriter`: xlsx or Google Sheets (Google Sheets is future).
   - `LlmEngine`: Gemini or manual (manual is future). Both the summary (C15) and the review (C16) use it.
   - `Database`: Firestore or fake.
 - **Private data stays local.** The photos, the recordings and the real course list stay on the lecturer's computer.
