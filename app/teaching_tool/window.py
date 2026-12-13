@@ -470,12 +470,15 @@ class LecturerWindow:
             return
         save_last_dir("links", path)  # the folder only
         try:
-            entries = read_entries(path)
+            skipped = []
+            entries = read_entries(path, skipped)
             links = [link for link, _ in entries]
             names = {link: name for link, name in entries if name}  # stay on this computer
         except (OSError, ValueError, UnicodeDecodeError) as e:
             messagebox.showerror("Review homework", f"Could not read the links:\n{e}")
             return
+        self.log(f"Links file: {len(links)} repositories; {len(skipped)} cell(s) mentioned github.com "
+                 "but were not read as a repository link.")
         if not links:
             messagebox.showerror("Review homework", "No public GitHub repository links were found.\n"
                                                     "Expected: https://github.com/<owner>/<repo>")

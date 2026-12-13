@@ -20,7 +20,9 @@ MAX_CSV = 5_000            # small CSV files only (inputs like the lecturer's ex
 MAX_TEXT_FILE = 1_000_000  # bytes; a bigger "text" file is listed, not read
 DEFAULT_BUDGET = 150_000   # characters per repository (100,000 left out the main code of a repo with long docs)
 MAX_ZIP = 100 * 1024 * 1024  # bytes downloaded per repository
-GITHUB_LINK = re.compile(r"^https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+# Any link inside a repository counts: /tree/..., /blob/..., .git, ?query (the lecturer's Google Form export).
+GITHUB_LINK = re.compile(r"^https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?(?:[/?#].*)?$",
+                         re.IGNORECASE)
 
 
 def priority(rel: str) -> int:

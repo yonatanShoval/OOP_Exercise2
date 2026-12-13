@@ -37,10 +37,12 @@ class Review:
         return float(m.group(1)) if m else None
 
 
-def read_entries(path) -> list[tuple[str, str | None]]:
+def read_entries(path, skipped: list | None = None) -> list[tuple[str, str | None]]:
     """(link, student name) pairs. From an .xlsx, the name is the other text cells of the link's row;
-    from a .txt (one link per line) there is no name. Only public GitHub links; no duplicates.
-    The names stay on this computer: they are never sent to Gemini."""
+    from a .txt (one link per line) there is no name. The names stay on this computer: they are never
+    sent to Gemini. Any github.com link inside a repository counts, as https://github.com/<owner>/<repo>;
+    each repository once, case-insensitive. A cell that mentions github.com but is not read is added
+    to `skipped`, so the window can report it: nothing is skipped silently."""
     path = Path(path)
     if path.suffix.lower() == ".xlsx":
         wb = openpyxl.load_workbook(path, read_only=True)
@@ -51,11 +53,17 @@ def read_entries(path) -> list[tuple[str, str | None]]:
     entries, seen = [], set()
     for cells in rows:
         for c in cells:
-            link = c.rstrip("/")
-            if parse_link(link) and link not in seen:
-                seen.add(link)
-                name = " ".join(x for x in cells if x is not c and not parse_link(x.rstrip("/")))
-                entries.append((link, name or None))
+            parsed = parse_link(c)
+            if parsed is None:
+                if skipped is not None and "github.com" in c.lower():
+                    skipped.append(c)
+                continue
+            key = (parsed[0].lower(), parsed[1].lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            name = " ".join(x for x in cells if x is not c and not parse_link(x))
+            entries.append((f"https://github.com/{parsed[0]}/{parsed[1]}", name or None))
     return entries
 
 

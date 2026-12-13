@@ -36,7 +36,7 @@ def test_links_from_txt_and_xlsx_only_public_github(tmp_path):
     txt = tmp_path / "links.txt"
     txt.write_text("https://github.com/a/one\n# a note\nhttps://gitlab.com/x/y\n"
                    "https://github.com/a/one/\nhttps://github.com/b/two.git\n", encoding="utf-8")
-    assert read_links(txt) == ["https://github.com/a/one", "https://github.com/b/two.git"]
+    assert read_links(txt) == ["https://github.com/a/one", "https://github.com/b/two"]
     xlsx = tmp_path / "links.xlsx"
     wb = openpyxl.Workbook()
     wb.active.append(["Student 01", "https://github.com/c/three"])
@@ -44,7 +44,27 @@ def test_links_from_txt_and_xlsx_only_public_github(tmp_path):
     wb.save(xlsx)
     assert read_links(xlsx) == ["https://github.com/c/three"]
     assert parse_link("https://github.com/b/two.git") == ("b", "two")
-    assert parse_link("https://github.com/a/one/tree/main") is None
+    assert parse_link("https://github.com/a/one/tree/main") == ("a", "one")
+
+
+def test_links_from_a_google_form_export(tmp_path):
+    """Shaped like the lecturer's form export: Timestamp, Email, Link, Additional materials."""
+    xlsx = tmp_path / "form.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Timestamp", "Email", "Link to your repo (e.g. https://github.com/user/repo)", "Additional materials"])
+    ws.append(["1/12/2026", "a@x.com", "https://github.com/u1/r1", "https://github.com/U1/R1.git"])  # same repo again
+    ws.append(["1/12/2026", "b@x.com", "https://github.com/u2/r2.git"])
+    ws.append(["1/12/2026", "c@x.com", " https://github.com/u3/r3"])
+    ws.append(["1/12/2026", "d@x.com", "https://github.com/u4/r4/tree/main"])
+    ws.append(["1/12/2026", "e@x.com", "https://github.com/u5/r5/blob/main/START_HERE.md"])
+    ws.append(["1/12/2026", "f@x.com", "https://github.com/u5/r5/blob/main/demo/video.mp4?raw=true"])  # same as u5
+    wb.save(xlsx)
+    skipped = []
+    entries = read_entries(xlsx, skipped)
+    assert [link for link, _ in entries] == [f"https://github.com/u{i}/r{i}" for i in range(1, 6)]
+    assert entries[0][1] == "1/12/2026 a@x.com"  # the other text cells stay as the name, on this computer
+    assert skipped == ["Link to your repo (e.g. https://github.com/user/repo)"]  # reported, not silent
 
 
 def test_bundle_reads_text_in_order_lists_binaries_and_never_extracts(tmp_path):
