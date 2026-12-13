@@ -23,8 +23,15 @@ def save_fitted(wb, path):
     wb.save(path)
 
 
+def sheet_path_for(folder, course_path) -> Path:
+    """One sheet file per course list, so students of different lists never mix (fix of 13/12)."""
+    return Path(folder) / f"attendance_{Path(course_path).stem}.xlsx"
+
+
 class XlsxSheetWriter(SheetWriter):
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path | None):
+        if path is None:
+            raise ValueError("No course list loaded: load a course list first.")
         self.path = Path(path)
 
     def write_attendance(self, lesson_name, rows):

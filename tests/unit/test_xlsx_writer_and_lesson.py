@@ -3,7 +3,9 @@ import openpyxl
 
 from teaching_tool.database import FakeDatabase
 from teaching_tool.lesson import Lesson
-from teaching_tool.xlsx_writer import XlsxSheetWriter
+import pytest
+
+from teaching_tool.xlsx_writer import XlsxSheetWriter, sheet_path_for
 
 
 def row(email, status):
@@ -27,6 +29,21 @@ def test_lesson_summary_keeps_the_head_count(tmp_path):
     writer.write_lesson_summary("L1", 50, 31)  # written again: replaced, not added
     ws = openpyxl.load_workbook(tmp_path / "attendance.xlsx")["Lessons"]
     assert [[c.value for c in r] for r in ws.iter_rows()] == [["Lesson", "Checked in", "Head count"], ["L1", 50, 31]]
+
+
+def test_two_course_lists_give_two_sheet_files_that_never_mix(tmp_path):
+    demo = sheet_path_for(tmp_path, "C:/lists/demo_list.xlsx")
+    moodle = sheet_path_for(tmp_path, "C:/lists/moodle_list.xlsx")
+    assert demo == tmp_path / "attendance_demo_list.xlsx" and moodle == tmp_path / "attendance_moodle_list.xlsx"
+    XlsxSheetWriter(demo).write_attendance("L1", [row("a@demo.test", "present")])
+    XlsxSheetWriter(moodle).write_attendance("L1", [row("b@real.test", "present")])
+    emails = lambda p: [r[2] for r in openpyxl.load_workbook(p).active.iter_rows(min_row=2, values_only=True)]
+    assert emails(demo) == ["a@demo.test"] and emails(moodle) == ["b@real.test"]
+
+
+def test_no_course_list_loaded_is_a_clear_error_not_a_crash():
+    with pytest.raises(ValueError, match="load a course list"):
+        XlsxSheetWriter(None)
 
 
 def test_closing_a_lesson_deletes_codes_and_check_ins():

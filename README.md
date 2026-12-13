@@ -72,6 +72,13 @@ The exact details of each feature (how check-in works, what the lecturer uploads
 - [ ] 11. Demo in class
 - [x] 12. Summary of results: [docs/conclusion.md](docs/conclusion.md)
 
+## Changes after submission (13/12)
+
+These two fixes were made after the deadline. Both were found while rehearsing the demo.
+
+- **One attendance sheet file for each course list.** Before the fix, "Write sheet" always added to one file, so students from different course lists (the invented demo list and the real course list) were mixed together in one sheet. Now each list has its own file, `attendance_<list name>.xlsx`. Late comments go to the sheet of their lesson's course. If no course list is loaded, the window shows a message and does not crash.
+- **The links sheet for homework review** (commit `1c2c649`). Any github.com link that points into a repository is now read (`.git`, `/tree/...`, `/blob/...`), each repository is reviewed once (case-insensitive), and the window reports how many cells mentioned github.com but were not read. Before the fix, some links in a Google Form export were skipped without any message.
+
 ## License
 
 License: AGPL-3.0 (required by Ultralytics YOLO, see docs/tools-report.md)

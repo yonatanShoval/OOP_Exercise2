@@ -26,13 +26,13 @@ from .llm import GeminiLlmEngine
 from .review import REVIEW_MODEL, ReviewCache, ReviewRunner, label, read_entries, save_report
 from .settings import load_last_course, load_last_dir, save_last_course, save_last_dir
 from .summarizer import FALLBACK_MODEL, MAIN_MODEL, Summarizer, read_transcript, save_summary
-from .xlsx_writer import XlsxSheetWriter
+from .xlsx_writer import XlsxSheetWriter, sheet_path_for
 
 CHECKIN_URL = "https://oop-exercise2.web.app/checkin.html"
 LESSON_URL = "https://oop-exercise2.web.app/lesson.html"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRIVATE_DIR = REPO_ROOT / "course-materials"  # blocked by .gitignore
-SHEET_PATH = PRIVATE_DIR / "attendance" / "attendance.xlsx"
+SHEET_DIR = PRIVATE_DIR / "attendance"  # one file per course list: attendance_<list name>.xlsx
 FONT = ("Segoe UI", 12)
 
 
@@ -44,6 +44,7 @@ class LecturerWindow:
         self.course = self.lesson = self.checkins = self.attendance = None
         self.comments = self.polls = None
         self.late_comments = None  # a closed lesson's comments, in "after" mode, until Close comments
+        self.sheet_path = self.late_sheet_path = None  # the sheet of the loaded course list / of the late lesson
         self.poll_window = None
         self.best_photo = None  # the photo with the highest count: the one shown in the challenge (FR-5.2)
         self.challenge = None
@@ -243,6 +244,7 @@ class LecturerWindow:
         except (ValueError, OSError) as e:
             messagebox.showerror("Course list", str(e))
             return
+        self.sheet_path = sheet_path_for(SHEET_DIR, path)
         save_last_course(path)  # the path only, never the list
         self.course_label["text"] = f"Course list: {Path(path).name}"
         self.log(f"Loaded {len(self.course.students)} students from {Path(path).name}")
@@ -331,8 +333,8 @@ class LecturerWindow:
 
     def write_sheet(self):
         rows = self.attendance.rows(self.checkins.counts.accepted)
-        writer = XlsxSheetWriter(SHEET_PATH)
         try:
+            writer = XlsxSheetWriter(self.sheet_path)
             where = writer.write_attendance(self.lesson.id, rows)
             writer.write_lesson_summary(self.lesson.id, len(self.checkins.counts.accepted),
                                         self.attendance.lesson_count())
@@ -340,10 +342,13 @@ class LecturerWindow:
         except PermissionError:
             self.log("The sheet is open in Excel. Close it, then click Write sheet again.")
             return
+        except ValueError as e:
+            self.log(str(e))
+            return
         present = sum(r["status"] == "present" for r in rows)
         self.sheet_written = True
         self.log(f"Sheet written: {where} ({present} present of {len(rows)})")
-        self.open_sheet()
+        self.open_sheet(self.sheet_path)
 
     def close_lesson(self):
         if not self.sheet_written and not messagebox.askyesno(
@@ -363,6 +368,7 @@ class LecturerWindow:
         if self.comment_mode.get() == "after":
             # Comments open now. The window keeps listening; the window must stay open until Close comments.
             self.late_comments = self.comments
+            self.late_sheet_path = self.sheet_path  # the late comments go to this lesson's course sheet
             self.log("Comments are open after the lesson. Keep this window open, "
                      "and click Close comments when you are done.")
         self.lesson = self.checkins = self.attendance = self.comments = self.polls = None
@@ -519,22 +525,25 @@ class LecturerWindow:
         """Close the late comments of the last lesson, and write all its comments to the sheet."""
         late = self.late_comments
         try:
-            XlsxSheetWriter(SHEET_PATH).write_comments(late.lesson.id, late.rows())
+            XlsxSheetWriter(self.late_sheet_path).write_comments(late.lesson.id, late.rows())
         except PermissionError:
             self.log("The sheet is open in Excel. Close it, then click Close comments again.")
+            return
+        except ValueError as e:
+            self.log(str(e))
             return
         late.set_mode("closed")
         self.late_comments = None
         if self.lesson is None:  # the radio buttons still show the closed lesson, not a newer one
             self.comment_mode.set("closed")
         self.log(f"Comments closed. {len(late.rows())} comment(s) of {late.lesson.id} written to the sheet: "
-                 f"{SHEET_PATH}")
+                 f"{self.late_sheet_path}")
         self.update_buttons()
-        self.open_sheet()
+        self.open_sheet(self.late_sheet_path)
 
-    def open_sheet(self):
+    def open_sheet(self, path):
         try:
-            os.startfile(SHEET_PATH)  # opens in Excel, so the sheet appears at once in the demo (Windows)
+            os.startfile(path)  # opens in Excel, so the sheet appears at once in the demo (Windows)
         except OSError as e:
             self.log(f"Could not open the sheet automatically: {e}")
 

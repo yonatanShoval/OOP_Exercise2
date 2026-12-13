@@ -280,7 +280,7 @@ All of these are Python classes. The lecturer uses only C6.
 | | |
 |---|---|
 | **What it does** | It writes the attendance, one row per student and one column per lesson, and the "Comments" tab. |
-| **Implementations** | It has one interface, `SheetWriter`, with two implementations. `XlsxSheetWriter` writes a local file with openpyxl and works with no network. `GoogleSheetWriter` is future: it would write to C4 with gspread, as the service account. It was tested only in the tools report. |
+| **Implementations** | It has one interface, `SheetWriter`, with two implementations. `XlsxSheetWriter` writes a local file with openpyxl and works with no network. Each course list has its own file, `attendance_<list name>.xlsx`, so students from different lists never mix. `GoogleSheetWriter` is future: it would write to C4 with gspread, as the service account. It was tested only in the tools report. |
 | **Requirements** | FR-6.2 to FR-6.4, FR-7.6 |
 | **Tested base** | `tools-tests/04-spreadsheet/python/make_xlsx.py`, `write_google_sheet.py` |
 
